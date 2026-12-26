@@ -67,4 +67,6 @@ In the app, choose **Help > Report an Issue**, or [open an issue here](../../iss
 - [Building it from source](docs/building.md)
 - [Licences](NOTICE.md): our own code is MIT. The kernel changes are under Apple's open-source licence, and the Linux Wi-Fi drivers under the GPL.
 
+Made by [Jab-Bonstein](https://github.com/Jab-Bonstein) with [Claude](https://claude.com/claude-code).
+
 Mac, Mac OS X, MacBook and iMac are trademarks of Apple Inc. TenLives is not connected with Apple.
