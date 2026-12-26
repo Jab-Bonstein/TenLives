@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Every program and library of Mac OS X 10.0.3 for Intel processors, in seconds: lists the programs of the disc and gives them to TenLives' own
+translator (tools/recomp/native, made with build.sh), which writes Intel code directly, without a compiler or a linker (Dec 25: before, half an hour).
+
+  libraries    cheetah/shared-libraries.txt -> build/cheetah/shared/libs.img, once for all programs
+  installer    cheetah/recomp.list -> build/cheetah/recomp/i386/          (from the disc's own files, with the installer's changes)
+  system       cheetah/hd-relink/relink_map.json -> build/cheetah/{recomp,recomp-hd,recomp-plugins}/i386/, every other one -> recomp-rc/progs/
+  old apps     cheetah/cfm/containers.txt (Internet Explorer, StuffIt, ...) -> build/cheetah/cfm/i386/LaunchCFMApp
+  cheetah/hints/   entry points (.roots) and more libraries (.libs) of single programs, and our changes to them (.cpatch, compiled: .patch.o)
+Also writes build/install.pairs: finished program <tab> where it goes on the new system.   usage: translate.py [--list]"""
+import json, os, struct, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROOT)
+B = "build/cheetah"; CD = "sysroot/cheetah-10.0.3"; FULL = CD + "-full"; N = "tools/recomp/native"; HINTS = "cheetah/hints/"
+CFM = "/System/Library/Frameworks/Carbon.framework/Versions/A/Support/LaunchCFMApp"
+NOTPUT = ("/Support/ATSServer", "/Support/LaunchCFMApp", "/usr/libexec/ppcx-launch")		# these have their own line in stage_system.py
+LAUNCH = FULL + "/usr/libexec/ppcx-launch"
+
+
+def programs():
+    """every PowerPC program of the installed system: {path: [other names of the same file]}"""
+    out = {}; seen = {}
+    def walk(d):
+        for e in sorted(os.scandir(d), key=lambda e: e.name):
+            if e.is_dir(follow_symlinks=False): walk(e.path); continue
+            if not e.is_file(follow_symlinks=False): continue
+            s = e.stat(follow_symlinks=False)
+            if s.st_size < 4096: continue
+            f = os.open(e.path, os.O_RDONLY); h = os.read(f, 16); os.close(f)
+            if h[:4] != b"\xfe\xed\xfa\xce" or h[12:16] != b"\0\0\0\2": continue
+            p = e.path[len(FULL):]
+            if s.st_ino in seen: out[seen[s.st_ino]].append(p)
+            else: seen[s.st_ino] = p; out[p] = []
+    walk(FULL); out.pop("/mach_kernel", None); out.pop(CFM, None); return out
+
+
+def jobs():
+    """[(sysroot, program, where its hints are, finished file)], {path on the new system: finished file}"""
+    J = {}; pairs = {}; own = set()
+    def add(sysroot, path, group, base, out): J.setdefault(out, (sysroot, path, f"{HINTS}{group}/{base}", out))
+    for l in open("cheetah/recomp.list"):
+        p = l.split("|")[0].strip()
+        if p and p[0] != "#": n = os.path.basename(p); add(CD, p, "recomp", n, f"{B}/recomp/i386/{n}")
+    for e in json.load(open("cheetah/hd-relink/relink_map.json")):
+        g = e["dir"].removeprefix(B + "/") if hasattr(str, "removeprefix") else e["dir"][len(B) + 1:]
+        if g.startswith("recomp-all"): continue
+        out = f"{e['dir']}/i386/{e['name']}"; add(CD if g == "recomp" else FULL, e["hd"], g, e["name"], out); own.add(e["hd"]); pairs[e["hd"]] = out
+    for p, more in programs().items():
+        if own.issuperset([p] + more): continue
+        k = p.strip("/").replace("/", "__"); n = os.path.basename(p); out = f"{B}/recomp-rc/progs/{k}/i386/{n}"; add(FULL, p, f"recomp-rc/progs/{k}", n, out)
+        for x in [p] + more:
+            if x not in own: pairs[x] = out
+    add(FULL, CFM, "cfm", "LaunchCFMApp", B + "/cfm/i386/LaunchCFMApp")
+    return list(J.values()), {d: s for d, s in pairs.items() if not d.endswith(NOTPUT)}
+
+
+def main():
+    t = time.time()
+    if not os.path.isfile(LAUNCH): subprocess.run([sys.executable, "-I", "tools/ppcx/make_launcher.py", FULL, LAUNCH], check=True)
+    J, pairs = jobs(); missing = [f"{s}{p}" for s, p, _, _ in J if not os.path.isfile(s + p)]
+    if missing: sys.exit(f"not on the disc: {missing[:5]}")
+    if "--list" in sys.argv: print("\n".join("\t".join(j) for j in J)); return
+    if os.path.isfile(N + "/build.sh") and os.path.isfile(N + "/tx.c"): subprocess.run(["zsh", N + "/build.sh"], check=True)		# (only where the translator itself is worked on)
+    W = B + "/translate-work"; os.makedirs(W, exist_ok=True); os.makedirs(B + "/shared", exist_ok=True)
+    for *_, o in J: os.makedirs(os.path.dirname(o), exist_ok=True)
+    with open(W + "/jobs", "w", encoding="utf8", errors="surrogateescape") as f: f.write("".join(f"{i}\t" + "\t".join(j) + "\n" for i, j in enumerate(J)))
+    with open(W + "/roots", "w") as o:
+        for d, _, fs in os.walk(HINTS):
+            for f in sorted(fs):
+                if f.endswith(".roots"): o.write(open(d + "/" + f).read() + "\n")
+    print(f"{len(J)} programs listed ({time.time() - t:.1f} s)", flush=True)
+    kit = os.path.isfile("prebuilt/host/tx") and not os.path.isfile(N + "/tx.c"); tx, rt = ("prebuilt/host/tx", "prebuilt/rt") if kit else (N + "/bin/tx", N + "/bin/rt")
+    r = subprocess.run([tx, "--roots", W + "/roots", "--rt", rt, "--libs", B + "/shared/libs.img", "--cfm", "cheetah/cfm/containers.txt", FULL, "cheetah/shared-libraries.txt", "--batch", W + "/jobs", "-"],
+                       env=dict({k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "TX_JOBS")}))
+    if r.returncode: sys.exit(f"the translator stopped ({r.returncode})")
+    bad = [o for *_, o in J if not os.path.isfile(o) or os.path.getmtime(o) < t - 2]
+    if bad: sys.exit(f"{len(bad)} programs were not translated: {bad[:4]}")
+    with open("build/install.pairs", "w", encoding="utf8", errors="surrogateescape") as f: f.write("".join(f"{s}\t{d}\n" for d, s in sorted(pairs.items())))
+    with open("build/install.paths", "w", encoding="utf8", errors="surrogateescape") as f: f.write("".join(d + "\n" for d in sorted(pairs)))
+    print(f"124 libraries and {len(J)} programs translated, {sum(os.path.getsize(o) for *_, o in J) / 1e6:.0f} MB, {len(pairs)} places to put them ({time.time() - t:.1f} s)")
+
+
+if __name__ == "__main__": main()

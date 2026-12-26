@@ -1,0 +1,12 @@
+#!/bin/sh
+
+##
+# TenLives: finish a downloaded update (staged by http://webbridge/update) before anything else starts
+##
+
+. /etc/rc.common
+
+if [ -f /Library/TenLives/Staged/plan ]; then
+  ConsoleMessage "Installing TenLives update"
+  /usr/libexec/webbridge --apply-update
+fi

@@ -1,0 +1,16 @@
+# loginwindow 10.0.3: About This Mac shows the real CPU (CPUID brand) instead of "PowerPC G3".
+# 0x2ce60: the first of ten @"PowerPC ..." NSConstantStrings {isa, cstring, length} (G4 604ev 604e G3 603ev 603e 604 603 Unknown 601)
+0x00009bf8 rt_cpu_name_patch(0x0002ce60u, 10);
+# Menu-bar Wi-Fi status in front of the clock (rt_clock_wifi_prefix, runtime/rt_core.c): right after the
+# descriptionWithCalendarFormat:locale: calls in MenuBarClock drawRect: (0x17258, 0x172a4) and resizeIfNecessary (0x17e54, 0x17e6c)
+0x0001725c rt_clock_wifi_prefix(0);
+0x000172a8 rt_clock_wifi_prefix(1);
+0x00017e58 rt_clock_wifi_prefix(2);
+0x00017e70 rt_clock_wifi_prefix(3);
+# About This Mac: the memory that is really installed, "8 GB", and the Mac's name under the version (runtime/rt_about.inc)
+0x000194f0 rt_about_memory(C.r[1] + 96);
+0x000195b4 rt_about_memory_format(C.r[1] + 96);
+0x00019898 rt_about_version();
+0x000198e0 rt_about_frame();
+# The menu bar is there after every login (rt_front_finder, runtime/rt_core.c)
+0x00014e14 rt_front_finder(C.r[23]);

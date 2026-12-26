@@ -1,0 +1,12 @@
+#!/bin/sh
+
+##
+# NetTime: set the clock from internet time servers (nettime). Runs in the background and keeps trying for up
+# to 10 minutes, so a network that comes up late (Wi-Fi joining) still gets the right time. Never delays boot.
+##
+
+. /etc/rc.common
+
+ConsoleMessage "Setting the clock from the network"
+
+[ -x /usr/sbin/nettime ] && /usr/sbin/nettime >> /var/log/nettime.log 2>&1 &

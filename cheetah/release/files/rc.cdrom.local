@@ -1,0 +1,46 @@
+#!/bin/sh
+# TenLives: run by /etc/rc.cdrom while the installer starts. The root becomes writable (ATSServer writes /tmp; Splash.bundle is
+# changed so that this does not bring up the Authorization page).
+/sbin/mount -uw /
+/bin/cat /dev/klog >> /private/var/tmp/kernel.log 2>/dev/null &
+(while :; do /bin/sleep 5; /bin/sync; done) &
+
+# Lion's volume and brightness pop-ups, as on the installed system (without the file the kernel draws its own plain ones)
+[ -x /usr/libexec/tenlives-hudart -a -f /Library/TenLives/HUDArt.bin ] && /usr/libexec/tenlives-hudart > /dev/null 2>&1
+
+# test builds only: remote control over Ethernet
+if [ -x /usr/sbin/cheetahd ]; then
+  ( /sbin/ifconfig en0 inet 10.77.0.2 netmask 255.255.255.0 up; /usr/sbin/cheetahd >> /private/var/tmp/cheetahd.log 2>&1
+    /bin/sleep 15; /sbin/ifconfig en0 inet 10.77.0.2 netmask 255.255.255.0 up ) > /dev/null 2>&1 &
+  # a TenLives already installed on another disk gets this installer's kernel; its logs are copied here
+  /bin/sh /System/Installation/CheetahX86/disk-update.sh >> /private/var/tmp/disk-update.log 2>&1 &
+fi
+
+# disk arbitration: Disk Utility's unmounts and the Installer's list of disks go through it. Started here, not in rc.cdrom,
+# because its log needs the writable root.
+/sbin/autodiskmount -d >> /private/var/tmp/autodiskmount.log 2>&1 &
+
+# The other partitions of the drive this installer is on: autodiskmount tries to eject that drive once, which unmounts them.
+# It is asked to mount them again during the first half minute; never once Disk Utility runs, which may be erasing one of them.
+(
+  ROOT=
+  /sbin/mount > /private/tmp/tl.m
+  while read dev on at rest; do [ "$at" = "/" ] && ROOT=$dev; done < /private/tmp/tl.m
+  case "$ROOT" in /dev/disk*s*) ;; *) exit 0;; esac
+  DISK=${ROOT%s*}
+  /bin/sleep 12
+  for try in 1 2 3 4 5; do
+    /bin/sleep 4
+    case "`/bin/ps -axww`" in *"Disk Utility.app"*) exit 0;; esac
+    all="`/sbin/mount`"
+    for n in 1 2 3 4 5 6 7 8 9; do
+      s=${DISK}s$n
+      [ -b $s ] || continue
+      case "$all" in *"$s on "*) continue;; esac
+      /System/Library/Filesystems/hfs.fs/hfs.util -p ${s#/dev/} fixed writable > /dev/null 2>&1
+      [ $? = 255 ] || continue			# not an HFS+ volume (the small EFI partition)
+      /usr/sbin/disktool -m ${s#/dev/}
+    done
+  done
+) >> /private/var/tmp/mounts.log 2>&1 &
+exit 0

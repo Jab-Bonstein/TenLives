@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for NeXT's md(1): merge .d dependency files into a Makedep file.
+out=Makedep; del=0
+while [ $# -gt 0 ]; do case $1 in -d) del=1;; -u) out=$2; shift;; -f) shift;; *) [ -f "$1" ] && { cat "$1" >> "$out"; [ $del = 1 ] && rm -f "$1"; };; esac; shift; done
+exit 0

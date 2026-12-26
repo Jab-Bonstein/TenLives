@@ -1,0 +1,17 @@
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCGATS.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCSync.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libPDFRIP.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libRIP.A.dylib
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/FinishSection.bundle/Contents/MacOS/FinishSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/ISPSection.bundle/Contents/MacOS/ISPSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/RegSection.bundle/Contents/MacOS/RegSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/DateAndTimeSection.bundle/Contents/MacOS/DateAndTimeSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/iToolsSection.bundle/Contents/MacOS/iToolsSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/WirelessSection.bundle/Contents/MacOS/WirelessSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/NoInternetSection.bundle/Contents/MacOS/NoInternetSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/WantInternetSection.bundle/Contents/MacOS/WantInternetSection
+/Applications/Utilities/SetupAssistant.app/Contents/Resources/LANSection.bundle/Contents/MacOS/LANSection
+/System/Library/Components/SoundManagerComponents.component/Contents/MacOS/SoundManagerComponents
+/System/Library/QuickTime/QuickTimeComponents.component/Contents/MacOS/QuickTimeComponents

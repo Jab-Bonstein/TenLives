@@ -1,0 +1,20 @@
+#!/bin/sh
+# TenLives: runs after Apple's packages are on the new disk.  $1 = this package, $3 = the new disk
+T="$3"
+X=/System/Installation/CheetahX86
+R="$1/Contents/Resources/Receipts"
+/bin/cp -R "$R/10.0.1Update.pkg" "$R/10.0.2Update.pkg" "$T/Library/Receipts/"
+# the Installer's own bar and time remaining follow this file (rt_inst_* in runtime/rt_core.c, Installer.cpatch)
+P=/private/tmp/tl.progress
+echo "0000 00000 1" > $P
+$X/tlinstall "$T" $X/system.tlz $P
+bad=$?
+$X/bootfiles.sh "$T" > /private/tmp/tl.boot 2>&1 || bad=1
+/bin/cat /private/tmp/tl.boot
+/bin/cat /private/tmp/tl.boot >> "$T/Library/TenLives/install.log"
+/bin/cp "$T/Library/TenLives/install.log" /private/var/tmp/install.log
+/bin/sync
+echo "1000 00000 9" > $P
+echo $bad > /private/tmp/tl.done			# rc.cdrom restarts the Mac when the Installer is gone
+# not 0: the Installer says that something went wrong instead of "successful" (the reason is in Library/TenLives/install.log)
+exit $bad

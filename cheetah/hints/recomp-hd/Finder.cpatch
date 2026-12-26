@@ -1,0 +1,18 @@
+# Finder 10.0.3: one desktop picture scaled to fill each screen (aspect kept, centred crop) instead of tiles.
+# Real path (static analysis Dec 2): TDesktopWindow ctor 0x8157c -> 0x81794 per GDevice: LGWorld the size of the
+# screen's gdRect, then 0x110f14(spec, gworld, &centre) -> 0x111890(spec, &gworld, &centre). With an existing
+# LGWorld and a centre point, 0x111890 SHRINKS the LGWorld to the picture (0x111c2c..0x111c74, LGWorld::Update)
+# when the picture is narrower than half the screen or shorter than half of it -> the desktop tiles that small
+# LGWorld (Aqua Blue 1024 wide on a 2560 screen = 3x2 tiles). Larger pictures take the RectMatrix path
+# (0x111d18..0x111d60) and are stretched to the screen-sized LGWorld.
+# Fix: on the desktop's call only (0x110f14 from 0x81890) skip the shrink and give RectMatrix the picture's centred
+# crop with the screen's aspect (runtime/rt_core.c rt_desk_pic_fill / rt_desk_pic_src).
+0x00110f14 rt_desk_pic = (C.lr == 0x00081890u); rt_log("[desk] 0x110f14 from %08x\n", C.lr);
+0x00110f2c rt_desk_pic = 0;
+0x00111c2c if (rt_desk_pic == 1 && C.r[27]) { rt_desk_pic_fill(C.r[27]); C.r[27] = 0; }
+0x00111d30 if (rt_desk_pic == 2) rt_desk_pic_src(C.r[1] + 60u);
+# Dec 21: two-finger scrolling. Finder's two HandleControlClick(control, point, modifiers, action) calls: when the
+# click is the one the scroll hook posted, Finder's own scroll action runs n times for the wanted arrow and the
+# mouse tracking (which follows the real pointer and button) is skipped (runtime/rt_core.c rt_scroll_hcc).
+0x00015e5c { extern int rt_scroll_hcc(void); if (rt_scroll_hcc()) { RELOAD(); goto L_00015e60; } }
+0x000fee24 { extern int rt_scroll_hcc(void); if (rt_scroll_hcc()) { RELOAD(); goto L_000fee28; } }

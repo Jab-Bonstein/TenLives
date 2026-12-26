@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Stand-in for kext_tools' kextsymboltool (xnu-517 symbol sets).
+
+kextsymboltool -arch i386 -import allsymbols -export A.exports [-export B.exports] -output X.symbolset
+
+Writes an i386 MH_OBJECT whose symbol table re-exports every listed kernel symbol as an
+indirect symbol (N_INDR, value = string index of the same name) - the layout of the
+System.kext/PlugIns/*.kext symbol-set binaries that kexts are linked against.
+"""
+import struct, sys
+
+MH_MAGIC, CPU_TYPE_I386, CPU_SUBTYPE_I386_ALL, MH_OBJECT = 0xFEEDFACE, 7, 3, 1
+LC_SEGMENT, LC_SYMTAB = 0x1, 0x2
+N_INDR, N_EXT = 0xA, 0x01
+
+
+def main(argv):
+    imports, exports, out = [], [], None
+    i = 0
+    while i < len(argv):
+        if argv[i] == "-import":
+            imports.append(argv[i + 1]); i += 2
+        elif argv[i] == "-export":
+            exports.append(argv[i + 1]); i += 2
+        elif argv[i] == "-output":
+            out = argv[i + 1]; i += 2
+        elif argv[i] == "-arch":
+            i += 2
+        else:
+            i += 1
+    kernel_syms = set()
+    for p in imports:
+        for line in open(p):
+            line = line.strip()
+            if line:
+                kernel_syms.add(line.split()[-1])
+    wanted = []
+    for p in exports:
+        for line in open(p):
+            name = line.split("#")[0].strip()
+            if name and name not in wanted:
+                wanted.append(name)
+    present = [n for n in wanted if n in kernel_syms]
+    missing = [n for n in wanted if n not in kernel_syms]
+    if missing:
+        print(f"kextsymboltool: {len(missing)} exported symbols not in kernel (skipped), e.g. {missing[:5]}", file=sys.stderr)
+
+    strtab = bytearray(b" \0")
+    syms = bytearray()
+    for n in present:
+        strx = len(strtab)
+        strtab += n.encode() + b"\0"
+        # indirect symbol: value is the string index of the symbol it stands for (same name)
+        syms += struct.pack("<IBBhI", strx, N_INDR | N_EXT, 0, 0, strx)
+    while len(strtab) % 4:
+        strtab += b"\0"
+    seg = struct.pack("<II16sIIIIIIII", LC_SEGMENT, 56, b"", 0, 0, 0, 0, 7, 7, 0, 0)
+    sizeofcmds = len(seg) + 24
+    symoff = 28 + sizeofcmds
+    stroff = symoff + len(syms)
+    symtab = struct.pack("<6I", LC_SYMTAB, 24, symoff, len(present), stroff, len(strtab))
+    hdr = struct.pack("<7I", MH_MAGIC, CPU_TYPE_I386, CPU_SUBTYPE_I386_ALL, MH_OBJECT, 2, sizeofcmds, 0)
+    open(out, "wb").write(hdr + seg + symtab + syms + strtab)
+    print(f"kextsymboltool: {out}: {len(present)} symbols")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

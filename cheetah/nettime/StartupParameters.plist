@@ -1,0 +1,11 @@
+{
+  Description     = "Network time (set the clock from time servers)";
+  Provides        = ("NetTime");
+  Requires        = ("Network");
+  OrderPreference = "Late";
+  Messages =
+  {
+    start = "Setting the clock from the network";
+    stop  = "Stopping network time";
+  };
+}

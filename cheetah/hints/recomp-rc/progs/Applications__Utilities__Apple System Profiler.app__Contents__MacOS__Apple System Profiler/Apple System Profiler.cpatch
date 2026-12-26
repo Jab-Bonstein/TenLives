@@ -1,0 +1,24 @@
+# Apple System Profiler 1.0b17 (runtime/rt_about.inc). A patch may only change registers through a function: "C.r[5] = .." here is lost.
+# The real Mac: each address is the call that sets the text of one line (0x2af94: view, field code, Str255 in r5):
+# model name, machine ID, processor, speed, ROM revision, serial number, cache title and size
+0x00073dd8 rt_profile_text('m', C.r[5]);
+0x00081ac0 rt_profile_text('i', C.r[5]);
+# the machine ID's field is too narrow for today's names: wider in the layout, where it is loaded
+0x000c545c rt_profile_layout();
+0x000814f0 rt_profile_text('c', C.r[5]);
+0x00081548 rt_profile_text('s', C.r[5]);
+0x0007f674 rt_profile_text('R', C.r[5]);
+0x0007f9c4 rt_profile_text('n', C.r[5]);
+0x0007320c rt_profile_text('L', C.r[5]);
+0x000732a0 rt_profile_text('l', C.r[5]);
+# built-in memory: the slot's size as text, ready at the end of 0x13e50
+0x0002b800 rt_profile_memory();
+# texts from Info.plist cut to 255 letters
+0x0004c540 rt_profile_cut();
+0x0004c574 rt_profile_limit();
+# refresh of the disk list while Quit has already deleted its view (crash on quit)
+0x0001aa44 rt_profile_window();
+# ASPGather.bundle (at 0x60000000): lists that grow by 10 cleared past their end (more than 10 USB devices)
+0x60003fec rt_profile_grow(C.r[29]);
+0x6000414c rt_profile_grow(C.r[28]);
+0x600041d4 rt_profile_grow(C.r[28]);

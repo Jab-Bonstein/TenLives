@@ -1,0 +1,3 @@
+#!/bin/sh
+# The kernel's version text names who compiled it. Here it is always the project, never somebody's account (this folder is first in the build's PATH).
+echo tenlives

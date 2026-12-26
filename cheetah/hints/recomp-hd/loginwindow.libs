@@ -1,0 +1,11 @@
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCGATS.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCSync.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libPDFRIP.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libRIP.A.dylib
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore
+/System/Library/Security/AppleCSP.bundle/Contents/MacOS/AppleCSP
+/System/Library/Security/AppleCSPDL.bundle/Contents/MacOS/AppleCSPDL
+/System/Library/Security/AppleFileDL.bundle/Contents/MacOS/AppleFileDL
+/System/Library/Security/AppleX509CL.bundle/Contents/MacOS/AppleX509CL
+/System/Library/Security/AppleX509TP.bundle/Contents/MacOS/AppleX509TP

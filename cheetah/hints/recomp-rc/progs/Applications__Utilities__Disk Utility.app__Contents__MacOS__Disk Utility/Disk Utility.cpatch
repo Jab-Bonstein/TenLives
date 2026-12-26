@@ -1,0 +1,2 @@
+# DiskManager's _DiskPartition_setFormat: a type 10.0 does not know becomes Mac OS Extended (rt_core.c)
+0x721a1b38 rt_du_format();

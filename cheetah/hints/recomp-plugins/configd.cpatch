@@ -1,0 +1,6 @@
+0x74f21dc4 rt_airport_join_hook();	/* Apple80211 WirelessJoinWEP -> WPA/WPA2 password as typed */
+# Apple80211Monitor (at 0x60100000), _airportConfigChangedCallback: do not switch the radio off when the settings only moved to another service number
+0x60101740 rt_airport_change(0, 0, 0);
+0x60101874 rt_airport_change(2, C.r[30], C.r[29]);
+0x601018a0 rt_airport_change(1, 0, 0);
+0x601018ac rt_airport_change(3, 0, C.r[29]);

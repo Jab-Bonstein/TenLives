@@ -1,0 +1,33 @@
+# Apple's software and everything made from it stays out of the repository
+/sysroot/
+/build/
+*.iso
+*.dmg
+*.hfs
+*.img
+
+# downloaded by tools/fetch_sources.sh
+/src/
+/third_party/dl-bearssl/
+/third_party/dl-libwebp/
+/third_party/dl-quickjs/
+/third_party/dl-ffmpeg/
+/third_party/dl-unar/
+
+# compiled by build.sh
+/prebuilt/
+/hosttools/lib/
+/hosttools/bin/config
+/hosttools/bin/decomment
+/hosttools/bin/migcom26
+/hosttools/bin/relpath
+/tools/ffmpeg/
+/tools/unar/
+/tools/recomp/native/bin/
+/TenLives/build/
+*.o
+*.patch.c
+
+__pycache__/
+xcuserdata/
+.DS_Store

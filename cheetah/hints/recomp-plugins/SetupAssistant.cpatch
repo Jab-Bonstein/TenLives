@@ -1,0 +1,9 @@
+0x74f21dc4 rt_airport_join_hook();	/* Apple80211 WirelessJoinWEP -> WPA/WPA2 password as typed */
+0x74f9181c (&C)->r[3] = 1;	/* _CheckAccelerator: the welcome film plays without Apple's graphics card driver too */
+0x74f8535c if (rt_sa_next()) RETURN();	/* -[MBAssistantPage shouldGoToNextPage]: the AirPort page joins at once */
+0x605019c8 (&C)->r[3] = rt_sa_wifi(); RETURN();	/* -[MBWirelessSectionGate shouldVisitThisSection]: every Mac with a Wi-Fi card */
+0x60501ad4 (&C)->r[3] = 1; RETURN();	/* -[MBChooseConfigureOrNot shouldGoToAltPage]: to "Which network do you want to join?" (the card was looked for above) */
+0x74f8f5fc if (rt_sa_film()) { (&C)->r[3] = 1; RETURN(); }	/* -[MBIntroController _loadIntroMovie]: our own sharper copy of the welcome film */
+0x74f8f914 rt_sa_film_go();	/* -[MBIntroController start:]: the film starts with the music */
+0x74f8fa54 rt_sa_film_turn();	/* -[MBIntroController hide:]: the first page is up */
+0x7500d264 (&C)->r[4] = (&C)->r[3] + 24;	/* SetupAssistantSupport _ensureNetworkList: "network: YES", not the names of the networks around */

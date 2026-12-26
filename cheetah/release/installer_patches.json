@@ -1,0 +1,31 @@
+[
+ {
+  "path": "/Applications/Utilities/Installer.app/Contents/Resources/Splash.bundle/Contents/MacOS/Splash",
+  "size": 36532,
+  "sha1_original": "323746294bc3114b27c3f73aadbede3bc561b59a",
+  "patches": [
+   {
+    "offset": 12288,
+    "old": "4082001c",
+    "new": "60000000"
+   },
+   {
+    "offset": 12368,
+    "old": "7fc3f378",
+    "new": "38600000"
+   }
+  ]
+ },
+ {
+  "path": "/sbin/autodiskmount",
+  "size": 115748,
+  "sha1_original": "38275525b2e6193101f7d9acd3ba690342e634c4",
+  "patches": [
+   {
+    "offset": 41116,
+    "old": "3bc03a98",
+    "new": "3bc00bb8"
+   }
+  ]
+ }
+]

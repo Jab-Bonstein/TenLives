@@ -1,0 +1,14 @@
+#!/bin/sh
+# TenLives: lookupd (and so every app, Internet Explorer included) asks WebBridge's DNS service on 127.0.0.1 first:
+# it retries patiently and caches, where lookupd gave up on the router after one late reply. The router's own
+# servers stay after it, so lookups still work if WebBridge is not running. Called by Kicker's restart-lookupd
+# just before it restarts lookupd (after every network change), and by tenlives-keep.
+# Dec 23: no file at all is what configd leaves when the first network has no DNS server (Ethernet with a fixed address,
+# plugged in while Wi-Fi works): every name failed then, "The specified server could not be found". WebBridge's service
+# knows the router and public servers, so it is the whole list in that case.
+R=/var/run/resolv.conf
+[ -x /usr/libexec/webbridge ] || exit 0
+[ -f $R ] || { echo 'nameserver 127.0.0.1' > $R; exit 0; }
+/usr/bin/grep -q '^nameserver 127.0.0.1' $R && exit 0
+{ /usr/bin/grep -v '^nameserver' $R; echo 'nameserver 127.0.0.1'; /usr/bin/grep '^nameserver' $R; } > $R.tl && /bin/mv $R.tl $R
+exit 0

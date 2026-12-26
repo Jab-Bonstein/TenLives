@@ -1,0 +1,15 @@
+#!/bin/sh
+
+##
+# AirPort: switch it on; join the remembered Wi-Fi network (/private/etc/airport.conf, saved by wifijoin) and get an address
+##
+
+. /etc/rc.common
+
+ConsoleMessage "Starting AirPort"
+
+# on after starting up, unless the menu's "Turn AirPort Off" was the last word
+if [ -f /Library/TenLives/airport.off ]; then :
+elif [ -f /private/etc/airport.conf ]; then /usr/bin/wifijoin --auto > /dev/null 2>&1 &
+else /usr/sbin/wifipower on > /dev/null 2>&1 &
+fi

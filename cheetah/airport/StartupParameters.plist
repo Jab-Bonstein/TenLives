@@ -1,0 +1,11 @@
+{
+  Description     = "AirPort (join the remembered network)";
+  Provides        = ("AirPort");
+  Requires        = ("Network");
+  OrderPreference = "Late";
+  Messages =
+  {
+    start = "Joining AirPort network";
+    stop  = "Stopping AirPort";
+  };
+}

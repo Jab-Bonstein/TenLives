@@ -1,0 +1,3 @@
+# Preview 1.0, Dec 23. A PDF opens with Display > Continuous Scrolling on: in page mode PDFClipView snaps every small step back to the page, so two-finger
+# scrolling did nothing. Here (end of -[ImagePDFDoc initWithContentsOfFile:fromSource:], page 1 shown; 40 = the view) it is switched on as the menu does it.
+0x00007808 rt_app_msg(L32(C.r[30] + 40), "toggleContinuousScrolling");

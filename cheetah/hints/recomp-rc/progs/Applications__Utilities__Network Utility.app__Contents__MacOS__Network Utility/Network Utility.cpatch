@@ -1,0 +1,4 @@
+# Network Utility 10.0: the statistics timer turns the selected interface's name into a CFString with
+# [name cString]; with no interfaces in the popup (no Ethernet driver, Wi-Fi without a BSD name) that is NULL
+# and CFStringCreateWithCString faults. 0x5934 is right after the cString call: use "" (the NUL at 0x8d83).
+0x00005934 if (!C.r[3]) C.r[3] = 0x8d83u;

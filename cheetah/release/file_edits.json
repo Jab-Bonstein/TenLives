@@ -1,0 +1,73 @@
+[
+ {
+  "path": "/Applications/Internet Explorer/Internet Explorer.app/Contents/MacOS/Internet Explorer",
+  "why": "Java is optional: Internet Explorer starts without it",
+  "sha1": "846e8a051bbcc88ca3b4b031959ee7a441851997",
+  "result": "c43694faea5b7ccb79baa51270c1b23e19b81aaa",
+  "edits": [
+   [
+    492,
+    "00",
+    "40"
+   ],
+   [
+    6528,
+    "02",
+    "82"
+   ],
+   [
+    6532,
+    "02",
+    "82"
+   ]
+  ]
+ },
+ {
+  "path": "/System/Library/CoreServices/loginwindow.app/Resources/English.lproj/ProcessPanel.nib/objects.nib",
+  "why": "About This Mac: room for the names of Intel processors",
+  "sha1": "dce839bcc61217afff5b0b41aba8a4e2ee39309f",
+  "result": "361186c3d5bea2a70c61e94c28459551a72f63ee",
+  "edits": [
+   [
+    258,
+    "41",
+    "1b"
+   ],
+   [
+    572,
+    "",
+    "6541"
+   ],
+   [
+    574,
+    "8a417e",
+    "a3"
+   ],
+   [
+    580,
+    "7e",
+    "8100a3"
+   ],
+   [
+    647,
+    "41",
+    "1b"
+   ],
+   [
+    728,
+    "",
+    "652f"
+   ],
+   [
+    730,
+    "8a2f7e",
+    "a3"
+   ],
+   [
+    736,
+    "7e",
+    "8100a3"
+   ]
+  ]
+ }
+]

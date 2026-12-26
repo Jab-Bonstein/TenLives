@@ -1,0 +1,9 @@
+{
+  Description     = "TenLives login watchdog";
+  Provides        = ("LoginWatch");
+  OrderPreference = "First";
+  Messages =
+  {
+    start = "Starting login watchdog";
+  };
+}

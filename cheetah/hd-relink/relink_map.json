@@ -1,0 +1,727 @@
+[
+ {
+  "hd": "/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "TextEdit"
+ },
+ {
+  "hd": "/Applications/Utilities/Installer.app/Contents/MacOS/Installer",
+  "dir": "build/cheetah/recomp",
+  "name": "Installer"
+ },
+ {
+  "hd": "/Applications/Utilities/SetupAssistant.app/Contents/MacOS/SetupAssistant",
+  "dir": "build/cheetah/recomp-plugins",
+  "name": "SetupAssistant"
+ },
+ {
+  "hd": "/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "Terminal"
+ },
+ {
+  "hd": "/bin/[",
+  "dir": "build/cheetah/recomp",
+  "name": "test"
+ },
+ {
+  "hd": "/bin/cat",
+  "dir": "build/cheetah/recomp",
+  "name": "cat"
+ },
+ {
+  "hd": "/bin/chmod",
+  "dir": "build/cheetah/recomp",
+  "name": "chmod"
+ },
+ {
+  "hd": "/bin/cp",
+  "dir": "build/cheetah/recomp",
+  "name": "cp"
+ },
+ {
+  "hd": "/bin/date",
+  "dir": "build/cheetah/recomp",
+  "name": "date"
+ },
+ {
+  "hd": "/bin/dd",
+  "dir": "build/cheetah/recomp",
+  "name": "dd"
+ },
+ {
+  "hd": "/bin/df",
+  "dir": "build/cheetah/recomp",
+  "name": "df"
+ },
+ {
+  "hd": "/bin/domainname",
+  "dir": "build/cheetah/recomp",
+  "name": "domainname"
+ },
+ {
+  "hd": "/bin/echo",
+  "dir": "build/cheetah/recomp",
+  "name": "echo"
+ },
+ {
+  "hd": "/bin/hostname",
+  "dir": "build/cheetah/recomp",
+  "name": "hostname"
+ },
+ {
+  "hd": "/bin/kill",
+  "dir": "build/cheetah/recomp",
+  "name": "kill"
+ },
+ {
+  "hd": "/bin/ln",
+  "dir": "build/cheetah/recomp",
+  "name": "ln"
+ },
+ {
+  "hd": "/bin/ls",
+  "dir": "build/cheetah/recomp",
+  "name": "ls"
+ },
+ {
+  "hd": "/bin/mkdir",
+  "dir": "build/cheetah/recomp",
+  "name": "mkdir"
+ },
+ {
+  "hd": "/bin/mv",
+  "dir": "build/cheetah/recomp",
+  "name": "mv"
+ },
+ {
+  "hd": "/bin/pax",
+  "dir": "build/cheetah/recomp",
+  "name": "tar"
+ },
+ {
+  "hd": "/bin/ps",
+  "dir": "build/cheetah/recomp",
+  "name": "ps"
+ },
+ {
+  "hd": "/bin/rm",
+  "dir": "build/cheetah/recomp",
+  "name": "rm"
+ },
+ {
+  "hd": "/bin/rmdir",
+  "dir": "build/cheetah/recomp",
+  "name": "rmdir"
+ },
+ {
+  "hd": "/bin/sh",
+  "dir": "build/cheetah/recomp",
+  "name": "sh"
+ },
+ {
+  "hd": "/bin/sleep",
+  "dir": "build/cheetah/recomp",
+  "name": "sleep"
+ },
+ {
+  "hd": "/bin/stty",
+  "dir": "build/cheetah/recomp",
+  "name": "stty"
+ },
+ {
+  "hd": "/bin/sync",
+  "dir": "build/cheetah/recomp",
+  "name": "sync"
+ },
+ {
+  "hd": "/bin/test",
+  "dir": "build/cheetah/recomp",
+  "name": "test"
+ },
+ {
+  "hd": "/sbin/autodiskmount",
+  "dir": "build/cheetah/recomp",
+  "name": "autodiskmount"
+ },
+ {
+  "hd": "/sbin/dynamic_pager",
+  "dir": "build/cheetah/recomp",
+  "name": "dynamic_pager"
+ },
+ {
+  "hd": "/sbin/fsck",
+  "dir": "build/cheetah/recomp",
+  "name": "fsck"
+ },
+ {
+  "hd": "/sbin/fsck_hfs",
+  "dir": "build/cheetah/recomp",
+  "name": "fsck_hfs"
+ },
+ {
+  "hd": "/sbin/halt",
+  "dir": "build/cheetah/recomp",
+  "name": "halt"
+ },
+ {
+  "hd": "/sbin/ifconfig",
+  "dir": "build/cheetah/recomp",
+  "name": "ifconfig"
+ },
+ {
+  "hd": "/sbin/init",
+  "dir": "build/cheetah/recomp",
+  "name": "init"
+ },
+ {
+  "hd": "/sbin/kextload",
+  "dir": "build/cheetah/recomp",
+  "name": "kextload"
+ },
+ {
+  "hd": "/sbin/mach_init",
+  "dir": "build/cheetah/recomp",
+  "name": "mach_init"
+ },
+ {
+  "hd": "/sbin/mount",
+  "dir": "build/cheetah/recomp",
+  "name": "mount"
+ },
+ {
+  "hd": "/sbin/mount_hfs",
+  "dir": "build/cheetah/recomp",
+  "name": "mount_hfs"
+ },
+ {
+  "hd": "/sbin/mount_volfs",
+  "dir": "build/cheetah/recomp",
+  "name": "mount_volfs"
+ },
+ {
+  "hd": "/sbin/newfs_hfs",
+  "dir": "build/cheetah/recomp",
+  "name": "newfs_hfs"
+ },
+ {
+  "hd": "/sbin/nfsd",
+  "dir": "build/cheetah/recomp-all/progs/sbin__nfsd",
+  "name": "nfsd"
+ },
+ {
+  "hd": "/sbin/nfsiod",
+  "dir": "build/cheetah/recomp-all/progs/sbin__nfsiod",
+  "name": "nfsiod"
+ },
+ {
+  "hd": "/sbin/reboot",
+  "dir": "build/cheetah/recomp",
+  "name": "reboot"
+ },
+ {
+  "hd": "/sbin/route",
+  "dir": "build/cheetah/recomp-all/progs/sbin__route",
+  "name": "route"
+ },
+ {
+  "hd": "/sbin/shutdown",
+  "dir": "build/cheetah/recomp",
+  "name": "shutdown"
+ },
+ {
+  "hd": "/sbin/SystemStarter",
+  "dir": "build/cheetah/recomp",
+  "name": "SystemStarter"
+ },
+ {
+  "hd": "/sbin/umount",
+  "dir": "build/cheetah/recomp",
+  "name": "umount"
+ },
+ {
+  "hd": "/System/Library/CoreServices/AuthorizationTrampoline",
+  "dir": "build/cheetah/recomp",
+  "name": "AuthorizationTrampoline"
+ },
+ {
+  "hd": "/System/Library/CoreServices/FixupResourceForks",
+  "dir": "build/cheetah/recomp-all/progs/System__Library__CoreServices__FixupResourceForks",
+  "name": "FixupResourceForks"
+ },
+ {
+  "hd": "/System/Library/CoreServices/pbs",
+  "dir": "build/cheetah/recomp",
+  "name": "pbs"
+ },
+ {
+  "hd": "/System/Library/CoreServices/SecurityServer",
+  "dir": "build/cheetah/recomp",
+  "name": "SecurityServer"
+ },
+ {
+  "hd": "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "Dock"
+ },
+ {
+  "hd": "/System/Library/CoreServices/DocklingServer.app/Contents/MacOS/DocklingServer",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "DocklingServer"
+ },
+ {
+  "hd": "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "Finder"
+ },
+ {
+  "hd": "/System/Library/CoreServices/loginwindow.app/loginwindow",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "loginwindow"
+ },
+ {
+  "hd": "/System/Library/CoreServices/SecurityAgent.app/Contents/MacOS/SecurityAgent",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "SecurityAgent"
+ },
+ {
+  "hd": "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/ATS.framework/Versions/A/Support/ATSServer",
+  "dir": "build/cheetah/recomp",
+  "name": "ATSServer"
+ },
+ {
+  "hd": "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/ATS.framework/Versions/A/Support/StartATSServer",
+  "dir": "build/cheetah/recomp",
+  "name": "StartATSServer"
+ },
+ {
+  "hd": "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/Window Manager",
+  "dir": "build/cheetah/recomp",
+  "name": "Window Manager"
+ },
+ {
+  "hd": "/System/Library/Printers/Libraries/PrintStarter",
+  "dir": "build/cheetah/recomp-all/progs/System__Library__Printers__Libraries__PrintStarter",
+  "name": "PrintStarter"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Installation.framework/Versions/A/Resources/pax",
+  "dir": "build/cheetah/recomp",
+  "name": "pax"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Installation.framework/Versions/A/Resources/runner",
+  "dir": "build/cheetah/recomp",
+  "name": "runner"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Installation.framework/Versions/A/Resources/upgradeTool",
+  "dir": "build/cheetah/recomp",
+  "name": "upgradeTool"
+ },
+ {
+  "hd": "/usr/bin/awk",
+  "dir": "build/cheetah/recomp",
+  "name": "awk"
+ },
+ {
+  "hd": "/usr/bin/basename",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "basename"
+ },
+ {
+  "hd": "/usr/bin/chgrp",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "chgrp"
+ },
+ {
+  "hd": "/usr/bin/cpio",
+  "dir": "build/cheetah/recomp",
+  "name": "tar"
+ },
+ {
+  "hd": "/usr/bin/cut",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "cut"
+ },
+ {
+  "hd": "/usr/bin/defaults",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "defaults"
+ },
+ {
+  "hd": "/usr/bin/dirname",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "dirname"
+ },
+ {
+  "hd": "/usr/bin/ditto",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "ditto"
+ },
+ {
+  "hd": "/usr/bin/env",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "env"
+ },
+ {
+  "hd": "/usr/bin/file",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__file",
+  "name": "file"
+ },
+ {
+  "hd": "/usr/bin/find",
+  "dir": "build/cheetah/recomp",
+  "name": "find"
+ },
+ {
+  "hd": "/usr/bin/from",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__from",
+  "name": "from"
+ },
+ {
+  "hd": "/usr/bin/getopt",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "getopt"
+ },
+ {
+  "hd": "/usr/bin/grep",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "grep"
+ },
+ {
+  "hd": "/usr/bin/gzip",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "gzip"
+ },
+ {
+  "hd": "/usr/bin/head",
+  "dir": "build/cheetah/recomp",
+  "name": "head"
+ },
+ {
+  "hd": "/usr/bin/hostinfo",
+  "dir": "build/cheetah/recomp",
+  "name": "hostinfo"
+ },
+ {
+  "hd": "/usr/bin/id",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "id"
+ },
+ {
+  "hd": "/usr/bin/lock",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__lock",
+  "name": "lock"
+ },
+ {
+  "hd": "/usr/bin/login",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "login"
+ },
+ {
+  "hd": "/usr/bin/more",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "more"
+ },
+ {
+  "hd": "/usr/bin/nicl",
+  "dir": "build/cheetah/recomp",
+  "name": "nicl"
+ },
+ {
+  "hd": "/usr/bin/nidump",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "nidump"
+ },
+ {
+  "hd": "/usr/bin/niutil",
+  "dir": "build/cheetah/recomp",
+  "name": "niutil"
+ },
+ {
+  "hd": "/usr/bin/open",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "open"
+ },
+ {
+  "hd": "/usr/bin/passwd",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "passwd"
+ },
+ {
+  "hd": "/usr/bin/perl",
+  "dir": "build/cheetah/recomp",
+  "name": "perl"
+ },
+ {
+  "hd": "/usr/bin/perl5.6.0",
+  "dir": "build/cheetah/recomp",
+  "name": "perl"
+ },
+ {
+  "hd": "/usr/bin/sed",
+  "dir": "build/cheetah/recomp",
+  "name": "sed"
+ },
+ {
+  "hd": "/usr/bin/sort",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "sort"
+ },
+ {
+  "hd": "/usr/bin/ssh-keygen",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__ssh-keygen",
+  "name": "ssh-keygen"
+ },
+ {
+  "hd": "/usr/bin/su",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "su"
+ },
+ {
+  "hd": "/usr/bin/tail",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "tail"
+ },
+ {
+  "hd": "/usr/bin/tar",
+  "dir": "build/cheetah/recomp",
+  "name": "tar"
+ },
+ {
+  "hd": "/usr/bin/time",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__time",
+  "name": "time"
+ },
+ {
+  "hd": "/usr/bin/touch",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "touch"
+ },
+ {
+  "hd": "/usr/bin/tr",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "tr"
+ },
+ {
+  "hd": "/usr/bin/uname",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "uname"
+ },
+ {
+  "hd": "/usr/bin/uniq",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "uniq"
+ },
+ {
+  "hd": "/usr/bin/wc",
+  "dir": "build/cheetah/recomp",
+  "name": "wc"
+ },
+ {
+  "hd": "/usr/bin/whoami",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "whoami"
+ },
+ {
+  "hd": "/usr/bin/xargs",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "xargs"
+ },
+ {
+  "hd": "/usr/libexec/CrashReporter",
+  "dir": "build/cheetah/recomp-all/progs/usr__libexec__CrashReporter",
+  "name": "CrashReporter"
+ },
+ {
+  "hd": "/usr/libexec/getty",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "getty"
+ },
+ {
+  "hd": "/usr/libexec/kextd",
+  "dir": "build/cheetah/recomp",
+  "name": "kextd"
+ },
+ {
+  "hd": "/usr/libexec/rpc.yppasswdd",
+  "dir": "build/cheetah/recomp-all/progs/usr__libexec__rpc.yppasswdd",
+  "name": "rpc.yppasswdd"
+ },
+ {
+  "hd": "/usr/libexec/ypserv",
+  "dir": "build/cheetah/recomp-all/progs/usr__libexec__ypserv",
+  "name": "ypserv"
+ },
+ {
+  "hd": "/usr/sbin/accton",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__accton",
+  "name": "accton"
+ },
+ {
+  "hd": "/usr/sbin/appletalk",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__appletalk",
+  "name": "appletalk"
+ },
+ {
+  "hd": "/usr/sbin/automount",
+  "dir": "build/cheetah/recomp",
+  "name": "automount"
+ },
+ {
+  "hd": "/usr/sbin/bootparamd",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__bootparamd",
+  "name": "bootparamd"
+ },
+ {
+  "hd": "/usr/sbin/chown",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "chown"
+ },
+ {
+  "hd": "/usr/sbin/configd",
+  "dir": "build/cheetah/recomp-plugins",
+  "name": "configd"
+ },
+ {
+  "hd": "/usr/sbin/cron",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "cron"
+ },
+ {
+  "hd": "/usr/sbin/dev_mkdb",
+  "dir": "build/cheetah/recomp",
+  "name": "dev_mkdb"
+ },
+ {
+  "hd": "/usr/sbin/disktool",
+  "dir": "build/cheetah/recomp",
+  "name": "disktool"
+ },
+ {
+  "hd": "/usr/sbin/inetd",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "inetd"
+ },
+ {
+  "hd": "/usr/sbin/ipconfig",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "ipconfig"
+ },
+ {
+  "hd": "/usr/sbin/ipconfigd",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "ipconfigd"
+ },
+ {
+  "hd": "/usr/sbin/lookupd",
+  "dir": "build/cheetah/recomp",
+  "name": "lookupd"
+ },
+ {
+  "hd": "/usr/sbin/makedbm",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__makedbm",
+  "name": "makedbm"
+ },
+ {
+  "hd": "/usr/sbin/mountd",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__mountd",
+  "name": "mountd"
+ },
+ {
+  "hd": "/usr/sbin/netinfod",
+  "dir": "build/cheetah/recomp",
+  "name": "netinfod"
+ },
+ {
+  "hd": "/usr/sbin/netstat",
+  "dir": "build/cheetah/recomp",
+  "name": "netstat"
+ },
+ {
+  "hd": "/usr/sbin/nibindd",
+  "dir": "build/cheetah/recomp",
+  "name": "nibindd"
+ },
+ {
+  "hd": "/usr/sbin/ntpdate",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "ntpdate"
+ },
+ {
+  "hd": "/usr/sbin/nvram",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__nvram",
+  "name": "nvram"
+ },
+ {
+  "hd": "/usr/sbin/portmap",
+  "dir": "build/cheetah/recomp",
+  "name": "portmap"
+ },
+ {
+  "hd": "/usr/sbin/scutil",
+  "dir": "build/cheetah/recomp",
+  "name": "scutil"
+ },
+ {
+  "hd": "/usr/sbin/sysctl",
+  "dir": "build/cheetah/recomp",
+  "name": "sysctl"
+ },
+ {
+  "hd": "/usr/sbin/syslogd",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "syslogd"
+ },
+ {
+  "hd": "/usr/sbin/tim",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__tim",
+  "name": "tim"
+ },
+ {
+  "hd": "/usr/sbin/timed",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__timed",
+  "name": "timed"
+ },
+ {
+  "hd": "/usr/sbin/update",
+  "dir": "build/cheetah/recomp",
+  "name": "update"
+ },
+ {
+  "hd": "/usr/sbin/vsdbutil",
+  "dir": "build/cheetah/recomp-hd",
+  "name": "vsdbutil"
+ },
+ {
+  "hd": "/usr/sbin/ypbind",
+  "dir": "build/cheetah/recomp-all/progs/usr__sbin__ypbind",
+  "name": "ypbind"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Admin.framework/Versions/A/Resources/writeconfig",
+  "dir": "build/cheetah/recomp-all/progs/System__Library__PrivateFrameworks__Admin.framework__Versions__A__Resources__writeconfig",
+  "name": "writeconfig"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Admin.framework/Versions/A/Resources/DirectoryTools",
+  "dir": "build/cheetah/recomp-all/progs/System__Library__PrivateFrameworks__Admin.framework__Versions__A__Resources__DirectoryTools",
+  "name": "DirectoryTools"
+ },
+ {
+  "hd": "/System/Library/PrivateFrameworks/Admin.framework/Versions/A/Resources/checkForAppleTalkSeedRouter",
+  "dir": "build/cheetah/recomp-all/progs/System__Library__PrivateFrameworks__Admin.framework__Versions__A__Resources__checkForAppleTalkSeedRouter",
+  "name": "checkForAppleTalkSeedRouter"
+ },
+ {
+  "hd": "/usr/bin/cachePrefs",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__cachePrefs",
+  "name": "cachePrefs"
+ },
+ {
+  "hd": "/usr/bin/cacheTimeZones",
+  "dir": "build/cheetah/recomp-all/progs/usr__bin__cacheTimeZones",
+  "name": "cacheTimeZones"
+ }
+]

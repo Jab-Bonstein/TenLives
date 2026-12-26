@@ -1,0 +1,2 @@
+# newfs_hfs -w (Disk Utility always passes it) put a Mac OS 9 "HFS wrapper" around the HFS+ volume; an Intel Mac's firmware starts from plain HFS+. The option is taken and ignored.
+0x4268 (&C)->r[0] = 0u;

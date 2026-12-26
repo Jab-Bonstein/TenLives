@@ -1,0 +1,18 @@
+#!/bin/sh
+
+##
+# TenLives: restart loginwindow if it gets stuck at startup (see /usr/libexec/tenlives-loginwatch)
+##
+
+. /etc/rc.common
+
+# overlay artwork (Lion's images, downloaded from Apple by the TenLives installer); none: TenLives' own icons
+[ -x /usr/libexec/tenlives-hudart ] && /usr/libexec/tenlives-hudart
+
+/usr/libexec/tenlives-loginwatch > /dev/null 2>&1 &
+
+# Wi-Fi and battery menus in the menu bar (restarted if it ever crashes; it ends by itself on an older kernel)
+[ -x /usr/libexec/tenlives-menus ] && ( until /usr/libexec/tenlives-menus; do sleep 3; done ) > /dev/null 2>&1 &
+
+# more swap space, and lookupd started again if it ever stops
+[ -x /usr/libexec/tenlives-keep ] && /usr/libexec/tenlives-keep > /dev/null 2>&1 &

@@ -1,0 +1,6 @@
+0x74f21dc4 rt_airport_join_hook();	/* Apple80211 WirelessJoinWEP -> WPA/WPA2 password as typed */
+# Network pane AirPort tab: connection state after the AirPort ID (rt_netpane_status). Network.preference is at
+# 0x60c00000; 0x5610 is right after -[AirportSection readSettings]'s [prefs macAddress] call.
+0x60c05610 rt_netpane_status();
+# Startup Disk pane (at 0x61300000): GetParentAndPartitionNumAndOFDev, before strncmp(content, "Apple_partition_scheme", 22)
+0x61302060 rt_pdisk_name(C.r[1] + 0x38);

@@ -1,0 +1,16 @@
+/Applications/Utilities/Installer.app/Contents/Resources/Documents.bundle/Contents/MacOS/Documents
+/Applications/Utilities/Installer.app/Contents/Resources/EasyCustom.bundle/Contents/MacOS/EasyCustom
+/Applications/Utilities/Installer.app/Contents/Resources/FileLog.bundle/Contents/MacOS/FileLog
+/Applications/Utilities/Installer.app/Contents/Resources/Progress.bundle/Contents/MacOS/Progress
+/Applications/Utilities/Installer.app/Contents/Resources/Splash.bundle/Contents/MacOS/Splash
+/Applications/Utilities/Installer.app/Contents/Resources/TargetSelect.bundle/Contents/MacOS/TargetSelect
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCGATS.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCSync.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libPDFRIP.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libRIP.A.dylib
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore
+/System/Library/PrivateFrameworks/DiskManager.framework/Versions/A/DiskManager
+/System/Library/PrivateFrameworks/Installation.framework/Versions/A/Installation
+/System/Library/PrivateFrameworks/MediaKit.framework/Versions/A/MediaKit
+/System/Library/PrivateFrameworks/URLMount.framework/Versions/A/URLMount

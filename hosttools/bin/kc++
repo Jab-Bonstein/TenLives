@@ -1,0 +1,30 @@
+#!/bin/zsh
+# gcc-3.3-era Apple cc command line -> clang targeting i386 Darwin 7 (kernel build).
+mode=c; out=()
+[[ ${0:t} == kc++ ]] && mode=cxx
+args=() pre=0 isasm=0
+for a in "$@"; do
+  case $a in
+    -arch) skiparch=1; continue;;
+    i386) [[ -n $skiparch ]] && { skiparch=; continue; };;
+    -no-cpp-precomp|-finline|-fno-keep-inline-functions|-force_cpusubtype_ALL|-fpermissive|-Wno-long-double|-fsigned-bitfields|-traditional-cpp|-Wmost|-fapple-kext|-mlong-branch|-fschedule-insns|-fno-schedule-insns|-fvtable-thunks|-mi386) continue;;
+    -mpreferred-stack-boundary=*) args+=(-mstack-alignment=$(( 1 << ${a#*=} ))); continue;;
+    -mcpu=*) continue;;
+    -E) pre=1;;
+    *.s) isasm=1;;
+    *.cpp|*.cp|*.cc) mode=cxx;;
+  esac
+  args+=("$a")
+done
+common=(-ffile-prefix-map=${0:A:h:h:h}=/cheetah -target i386-apple-macos10.3 -fno-zero-initialized-in-bss -fno-define-target-os-macros -fno-pic -fcommon -fno-strict-aliasing -fno-stack-protector -fwrapv
+        -fno-asynchronous-unwind-tables -mno-sse -mno-sse2 -mno-mmx ${=KCC_WARN:--w} -Wno-error
+        -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types
+        -Wno-error=incompatible-function-pointer-types -Wno-error=return-mismatch -Wno-error=implicit-int)
+if (( isasm )); then
+  # Apple's 2003 cc ran the C preprocessor on .s files (e.g. "#define data32 .byte 0x66")
+  exec clang -x assembler-with-cpp $common "${args[@]}"
+fi
+if [[ $mode == cxx ]]; then
+  exec clang++ $common -std=gnu++98 -fno-rtti -fno-exceptions "${args[@]}"
+fi
+exec clang $common -std=gnu89 -fgnu89-inline "${args[@]}"

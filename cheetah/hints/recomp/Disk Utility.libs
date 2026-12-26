@@ -1,0 +1,15 @@
+/Applications/Utilities/Disk Utility.app/Contents/Resources/DiskFirstAid.bundle/Contents/MacOS/DiskFirstAid
+/Applications/Utilities/Disk Utility.app/Contents/Resources/DiskSetup.bundle/Contents/MacOS/DiskSetup
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCGATS.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libCSync.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libPDFRIP.A.dylib
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libRIP.A.dylib
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore
+/System/Library/PrivateFrameworks/DiskArbitration.framework/Versions/A/DiskArbitration
+/System/Library/PrivateFrameworks/DiskManager.framework/Versions/A/DiskManager
+/System/Library/PrivateFrameworks/Installation.framework/Versions/A/Installation
+/System/Library/PrivateFrameworks/MediaKit.framework/Versions/A/MediaKit
+/System/Library/PrivateFrameworks/NIAccess.framework/Versions/B/NIAccess
+/System/Library/PrivateFrameworks/NIInterface.framework/Versions/B/NIInterface
+/System/Library/PrivateFrameworks/URLMount.framework/Versions/A/URLMount

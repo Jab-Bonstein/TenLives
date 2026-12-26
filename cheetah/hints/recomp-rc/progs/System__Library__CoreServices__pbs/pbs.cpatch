@@ -1,0 +1,4 @@
+# pbs (pasteboard and services server), Dec 23. _isRunnable takes a file for a program when it starts with #! or holds a PowerPC __text section, so none of the
+# rebuilt (Intel) apps offered its services: no spelling checker anywhere (AppleSpell.service), no Stickies, Mail, TextEdit or Grab in the Services menu.
+# Here its first two bytes have just been read to 152(r1): an Intel Mach-O (CE FA ..) counts as a program as well.
+0x00004834 if (L8(C.r[1] + 152) == 0xCE && L8(C.r[1] + 153) == 0xFA) { S8(C.r[1] + 152, '#'); S8(C.r[1] + 153, '!'); }

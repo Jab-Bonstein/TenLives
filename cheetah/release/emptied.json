@@ -1,0 +1,16 @@
+[
+ "/usr/bin/c2ph",
+ "/usr/bin/pstruct",
+ "/usr/bin/texi2html",
+ "/usr/bin/zcmp",
+ "/usr/bin/zdiff",
+ "/usr/share/man/man1/ex.1",
+ "/usr/share/man/man1/gunzip.1",
+ "/usr/share/man/man1/gzcat.1",
+ "/usr/share/man/man1/gzip.1",
+ "/usr/share/man/man1/texi2html.1",
+ "/usr/share/man/man1/vi.1",
+ "/usr/share/man/man1/view.1",
+ "/usr/share/man/man1/zcmp.1",
+ "/usr/share/man/man1/zdiff.1"
+]

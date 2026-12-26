@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for Darwin 7 strip in the xnu build: copy the input to -o output unchanged.
+out=""; in=""
+while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift;; -*) ;; *) in=$1;; esac; shift; done
+[ -n "$out" ] && [ "$in" != "$out" ] && cp "$in" "$out"
+exit 0

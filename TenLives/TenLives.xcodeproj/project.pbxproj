@@ -1,0 +1,408 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		148593C2E1D1726DE83DFBE8 /* EvenBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E1C00963567423479478E9 /* EvenBar.swift */; };
+		231A6E3A22439D3148DC2DE0 /* Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 004084DDA17914ED3E8F2A21 /* Compat.swift */; };
+		275D691D92A40177387BEE3E /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86E96CA9FAF400D1C4A2DE32 /* WelcomeView.swift */; };
+		2EF0BF360AD3E86B2E3A0682 /* TenLivesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39230480DA3B0C24BD448CA0 /* TenLivesApp.swift */; };
+		37887AA52B26328C6839A96C /* AppShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467177EF3AADECFB44D7CAF2 /* AppShelf.swift */; };
+		3FE11773E1B9400B459E6F5E /* ProcessTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F9BC307652D7373A50934C /* ProcessTree.swift */; };
+		411D7F4C477343E06BA62E66 /* SelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926B956302E21EC129D47AB1 /* SelfTest.swift */; };
+		476F6607A2C03840F582E034 /* InstallerCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E295A68C5FF7CCBFB8199E /* InstallerCheck.swift */; };
+		4D5D80F4780256235BEFBD7C /* MacList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77F66F08181841F65725B326 /* MacList.swift */; };
+		5BFD02A3E60A4AAFED10DB45 /* ReadyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2134DFEEC139CAF9DA7B9E54 /* ReadyView.swift */; };
+		623ECD3BCD2724997B22D015 /* InstallerCheck.swift.pre-1003 in Resources */ = {isa = PBXBuildFile; fileRef = 96075C4DA4D3E0851998B542 /* InstallerCheck.swift.pre-1003 */; };
+		6B56C1EE455BC23F7A590469 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9809690CEB8305531675AE57 /* Assets.xcassets */; };
+		75804D0F2C19784746E5B869 /* CheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10542C4E21261B7ECD8B1A11 /* CheckView.swift */; };
+		83C9069682CCE086D6DE964C /* Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E3CA96FB6803CA475B42DC3 /* Setup.swift */; };
+		88E9E978F70944DB28472BCA /* BuildView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7B1504E5B2E79A6E1FAD8E /* BuildView.swift */; };
+		9133DD201199193C26ED365C /* DeveloperTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859D8157D43128807FD59684 /* DeveloperTools.swift */; };
+		95FE80707F2574B1E0904E83 /* ChooseInstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFA9B38DF9182B03F91869D /* ChooseInstallerView.swift */; };
+		9A1E1E7C1630A67D4E50BC8E /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F934045B8BBBCAE97A7B4C5 /* AppsView.swift */; };
+		9F010AC40958F8CD2F7C968D /* ReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A84CC330ABDCE704D77385F /* ReportView.swift */; };
+		B689BEED9DDEC546A026E5B1 /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06785C5A1646008DF97572E5 /* Pipeline.swift */; };
+		CA8B2B0D6F8F2B8EB4764CD1 /* TimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEA279C0C34901A269B47D1 /* TimelineView.swift */; };
+		D73F0F3ED686B66DE374B1C4 /* ReportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 210A514A3BFA903B6992B175 /* ReportService.swift */; };
+		D78CF70CC2241F8E9545C57D /* FilmCompare.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A0F2EB47C56B392FEE87F0 /* FilmCompare.swift */; };
+		E52EA3CA65C47BF604A82B89 /* DiskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD23F75C2E8F1A5F885352E8 /* DiskViews.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		004084DDA17914ED3E8F2A21 /* Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Compat.swift; sourceTree = "<group>"; };
+		06785C5A1646008DF97572E5 /* Pipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pipeline.swift; sourceTree = "<group>"; };
+		0F934045B8BBBCAE97A7B4C5 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
+		10542C4E21261B7ECD8B1A11 /* CheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckView.swift; sourceTree = "<group>"; };
+		10E295A68C5FF7CCBFB8199E /* InstallerCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerCheck.swift; sourceTree = "<group>"; };
+		1E3CA96FB6803CA475B42DC3 /* Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Setup.swift; sourceTree = "<group>"; };
+		210A514A3BFA903B6992B175 /* ReportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportService.swift; sourceTree = "<group>"; };
+		2134DFEEC139CAF9DA7B9E54 /* ReadyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadyView.swift; sourceTree = "<group>"; };
+		39230480DA3B0C24BD448CA0 /* TenLivesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TenLivesApp.swift; sourceTree = "<group>"; };
+		4027E7A036A677EF618208F1 /* TenLives.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TenLives.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		467177EF3AADECFB44D7CAF2 /* AppShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShelf.swift; sourceTree = "<group>"; };
+		5A84CC330ABDCE704D77385F /* ReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportView.swift; sourceTree = "<group>"; };
+		77F66F08181841F65725B326 /* MacList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacList.swift; sourceTree = "<group>"; };
+		79F9BC307652D7373A50934C /* ProcessTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessTree.swift; sourceTree = "<group>"; };
+		859D8157D43128807FD59684 /* DeveloperTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperTools.swift; sourceTree = "<group>"; };
+		86E96CA9FAF400D1C4A2DE32 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		90E1C00963567423479478E9 /* EvenBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvenBar.swift; sourceTree = "<group>"; };
+		926B956302E21EC129D47AB1 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfTest.swift; sourceTree = "<group>"; };
+		96075C4DA4D3E0851998B542 /* InstallerCheck.swift.pre-1003 */ = {isa = PBXFileReference; path = "InstallerCheck.swift.pre-1003"; sourceTree = "<group>"; };
+		9809690CEB8305531675AE57 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BFEA279C0C34901A269B47D1 /* TimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineView.swift; sourceTree = "<group>"; };
+		D9A0F2EB47C56B392FEE87F0 /* FilmCompare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCompare.swift; sourceTree = "<group>"; };
+		DC7B1504E5B2E79A6E1FAD8E /* BuildView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildView.swift; sourceTree = "<group>"; };
+		DCFA9B38DF9182B03F91869D /* ChooseInstallerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChooseInstallerView.swift; sourceTree = "<group>"; };
+		FD23F75C2E8F1A5F885352E8 /* DiskViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		4582DDD998ABB8CC9B64D4C9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4027E7A036A677EF618208F1 /* TenLives.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		703F11BDAE2909D1514865A0 /* TenLives */ = {
+			isa = PBXGroup;
+			children = (
+				467177EF3AADECFB44D7CAF2 /* AppShelf.swift */,
+				0F934045B8BBBCAE97A7B4C5 /* AppsView.swift */,
+				9809690CEB8305531675AE57 /* Assets.xcassets */,
+				DC7B1504E5B2E79A6E1FAD8E /* BuildView.swift */,
+				10542C4E21261B7ECD8B1A11 /* CheckView.swift */,
+				DCFA9B38DF9182B03F91869D /* ChooseInstallerView.swift */,
+				004084DDA17914ED3E8F2A21 /* Compat.swift */,
+				859D8157D43128807FD59684 /* DeveloperTools.swift */,
+				FD23F75C2E8F1A5F885352E8 /* DiskViews.swift */,
+				90E1C00963567423479478E9 /* EvenBar.swift */,
+				D9A0F2EB47C56B392FEE87F0 /* FilmCompare.swift */,
+				10E295A68C5FF7CCBFB8199E /* InstallerCheck.swift */,
+				96075C4DA4D3E0851998B542 /* InstallerCheck.swift.pre-1003 */,
+				77F66F08181841F65725B326 /* MacList.swift */,
+				06785C5A1646008DF97572E5 /* Pipeline.swift */,
+				79F9BC307652D7373A50934C /* ProcessTree.swift */,
+				2134DFEEC139CAF9DA7B9E54 /* ReadyView.swift */,
+				210A514A3BFA903B6992B175 /* ReportService.swift */,
+				5A84CC330ABDCE704D77385F /* ReportView.swift */,
+				926B956302E21EC129D47AB1 /* SelfTest.swift */,
+				1E3CA96FB6803CA475B42DC3 /* Setup.swift */,
+				39230480DA3B0C24BD448CA0 /* TenLivesApp.swift */,
+				BFEA279C0C34901A269B47D1 /* TimelineView.swift */,
+				86E96CA9FAF400D1C4A2DE32 /* WelcomeView.swift */,
+			);
+			path = TenLives;
+			sourceTree = "<group>";
+		};
+		9D7033B6DE869F2A95182803 = {
+			isa = PBXGroup;
+			children = (
+				703F11BDAE2909D1514865A0 /* TenLives */,
+				4582DDD998ABB8CC9B64D4C9 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4164CAFFD8DF41D0D8CCCB85 /* TenLives */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 066D3946633709E94648E9C1 /* Build configuration list for PBXNativeTarget "TenLives" */;
+			buildPhases = (
+				87428B383131EA291851FF2F /* Sources */,
+				3E685A470BC2485DD14E5F64 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TenLives;
+			packageProductDependencies = (
+			);
+			productName = TenLives;
+			productReference = 4027E7A036A677EF618208F1 /* TenLives.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		58E050D2BB759060454E82F8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4164CAFFD8DF41D0D8CCCB85 = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = F1CCC683E2AF0551F84EA7E1 /* Build configuration list for PBXProject "TenLives" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 9D7033B6DE869F2A95182803;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4582DDD998ABB8CC9B64D4C9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4164CAFFD8DF41D0D8CCCB85 /* TenLives */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3E685A470BC2485DD14E5F64 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B56C1EE455BC23F7A590469 /* Assets.xcassets in Resources */,
+				623ECD3BCD2724997B22D015 /* InstallerCheck.swift.pre-1003 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		87428B383131EA291851FF2F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37887AA52B26328C6839A96C /* AppShelf.swift in Sources */,
+				9A1E1E7C1630A67D4E50BC8E /* AppsView.swift in Sources */,
+				88E9E978F70944DB28472BCA /* BuildView.swift in Sources */,
+				75804D0F2C19784746E5B869 /* CheckView.swift in Sources */,
+				95FE80707F2574B1E0904E83 /* ChooseInstallerView.swift in Sources */,
+				231A6E3A22439D3148DC2DE0 /* Compat.swift in Sources */,
+				9133DD201199193C26ED365C /* DeveloperTools.swift in Sources */,
+				E52EA3CA65C47BF604A82B89 /* DiskViews.swift in Sources */,
+				148593C2E1D1726DE83DFBE8 /* EvenBar.swift in Sources */,
+				D78CF70CC2241F8E9545C57D /* FilmCompare.swift in Sources */,
+				476F6607A2C03840F582E034 /* InstallerCheck.swift in Sources */,
+				4D5D80F4780256235BEFBD7C /* MacList.swift in Sources */,
+				B689BEED9DDEC546A026E5B1 /* Pipeline.swift in Sources */,
+				3FE11773E1B9400B459E6F5E /* ProcessTree.swift in Sources */,
+				5BFD02A3E60A4AAFED10DB45 /* ReadyView.swift in Sources */,
+				D73F0F3ED686B66DE374B1C4 /* ReportService.swift in Sources */,
+				9F010AC40958F8CD2F7C968D /* ReportView.swift in Sources */,
+				411D7F4C477343E06BA62E66 /* SelfTest.swift in Sources */,
+				83C9069682CCE086D6DE964C /* Setup.swift in Sources */,
+				2EF0BF360AD3E86B2E3A0682 /* TenLivesApp.swift in Sources */,
+				CA8B2B0D6F8F2B8EB4764CD1 /* TimelineView.swift in Sources */,
+				275D691D92A40177387BEE3E /* WelcomeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1CC50826F1137963E3DD1CD5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		34FEECBBE513EAC9B88F6B62 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TenLives;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Every Mac OS, on every Intel Mac.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jab.TenLives;
+				PRODUCT_NAME = TenLives;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		548B6BA632B6506DA0817754 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		E5B50E585A3E2BECB426135B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TenLives;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Every Mac OS, on every Intel Mac.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jab.TenLives;
+				PRODUCT_NAME = TenLives;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		066D3946633709E94648E9C1 /* Build configuration list for PBXNativeTarget "TenLives" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34FEECBBE513EAC9B88F6B62 /* Debug */,
+				E5B50E585A3E2BECB426135B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F1CCC683E2AF0551F84EA7E1 /* Build configuration list for PBXProject "TenLives" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1CC50826F1137963E3DD1CD5 /* Debug */,
+				548B6BA632B6506DA0817754 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 58E050D2BB759060454E82F8 /* Project object */;
+}

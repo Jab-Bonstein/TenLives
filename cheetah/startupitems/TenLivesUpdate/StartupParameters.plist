@@ -1,0 +1,9 @@
+{
+  Description     = "TenLives update";
+  Provides        = ("TenLivesUpdate");
+  OrderPreference = "First";
+  Messages =
+  {
+    start = "Installing TenLives update";
+  };
+}

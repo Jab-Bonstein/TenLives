@@ -1,0 +1,11 @@
+{
+  Description     = "WebBridge web proxy";
+  Provides        = ("WebBridge");
+  Requires        = ("Network");
+  OrderPreference = "Late";
+  Messages =
+  {
+    start = "Starting WebBridge";
+    stop  = "Stopping WebBridge";
+  };
+}

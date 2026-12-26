@@ -1,0 +1,11 @@
+file /System/Library/CFMSupport/CarbonLib
+file /System/Library/CFMSupport/StdCLib
+file /System/Library/CFMSupport/vecLib
+file /System/Library/CFMSupport/OpenGLLib
+file /System/Library/QuickTime/QuickTimePowerPlug.component/Contents/MacOS/QuickTimePowerPlug
+folder /Applications/Utilities/StuffIt Expander.app
+folder /Library/Application Support/StuffIt Engine.cfm
+folder /Applications/Internet Explorer
+folder /Applications/iTunes.app
+folder /System/Library/Frameworks/Carbon.framework/Versions/A/Resources/Text Encodings
+folder /Library/Internet Plug-Ins

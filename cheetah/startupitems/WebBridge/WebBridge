@@ -1,0 +1,18 @@
+#!/bin/sh
+
+##
+# WebBridge: modern web (HTTPS, today's pages) for Internet Explorer, as a local proxy on 127.0.0.1:8080
+##
+
+. /etc/rc.common
+
+ConsoleMessage "Starting WebBridge"
+
+# IE's start page http://webbridge/ must resolve on every Mac (lookupd asks NetInfo): add the name once.
+# IE's connections reach WebBridge without any proxy setting: the CFM runtime redirects IE's port-80 connects.
+niutil -read . /machines/webbridge > /dev/null 2>&1 || {
+  niutil -create . /machines/webbridge
+  niutil -createprop . /machines/webbridge ip_address 127.0.0.1
+}
+
+/usr/libexec/webbridge
