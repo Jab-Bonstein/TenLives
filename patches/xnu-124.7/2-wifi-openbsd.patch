@@ -19249,10 +19249,10 @@ index 0000000..88a9b1c
 +#endif /* ATHC_H */
 diff --git a/iokit/Drivers/wifi/athn/athc_glue.c b/iokit/Drivers/wifi/athn/athc_glue.c
 new file mode 100644
-index 0000000..9ceac12
+index 0000000..e8982d6
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/athc_glue.c
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,443 @@
 +/*
 + * athc_glue.c -- attaches athn to the hardware the IOKit wrapper found (in place of OpenBSD's if_athn_pci.c)
 + * and gives the wrapper a small C interface: up / down / transmit / poll / configure.
@@ -19439,29 +19439,6 @@ index 0000000..9ceac12
 +	ifp->if_obytes += len;
 +	return athc_if_enqueue(ifp, m);
 +}
-+/* kern/debug.c, on a panic during our tests: the last 12 KB of the message log as UDP broadcasts (port 18555) on the wired port */
-+extern struct { long magic, bufx, bufr; unsigned char c[131072 - 3 * sizeof(long)]; } *msgbufp;
-+void cheetah_crash_send(void)
-+{
-+	enum { N = 131072 - 3 * sizeof(long), PART = 1200, PARTS = 10 };
-+	static unsigned char f[42 + 8 + PART];
-+	struct wglue *w = wired_glue;
-+	if (!w || !(w->ifp->if_flags & IFF_RUNNING) || !msgbufp) return;
-+	for (int k = 0; k < 2 * PARTS; k++) {
-+		int part = k % PARTS, len = 8 + PART, ip = 28 + len;
-+		memset(f, 0, 42); memset(f, 0xff, 6); memcpy(f + 6, wired_mac, 6); f[12] = 8;
-+		f[14] = 0x45; f[16] = ip >> 8; f[17] = ip; f[19] = k + 1; f[22] = 64; f[23] = 17;
-+		f[26] = 10; f[27] = 77; f[29] = 2; memset(f + 30, 0xff, 4);
-+		unsigned sum = 0; for (int i = 14; i < 34; i += 2) sum += f[i] << 8 | f[i + 1];
-+		while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
-+		sum = ~sum; f[24] = sum >> 8; f[25] = sum;
-+		f[34] = f[36] = 18555 >> 8; f[35] = f[37] = 18555 & 0xff; f[38] = (8 + len) >> 8; f[39] = 8 + len;
-+		memcpy(f + 42, "CRASH 0\n", 8); f[48] = '0' + part;
-+		for (int i = 0; i < PART; i++) f[50 + i] = msgbufp->c[(msgbufp->bufx + N - (PARTS - part) * PART + i) % N];
-+		athc_glue_tx(w, f, 42 + len);
-+		for (int i = 0; i < 5; i++) { bge_cheetah_poll(w->drv); if (!ifq_empty(&w->ifp->if_snd) && !ifq_is_oactive(&w->ifp->if_snd)) if_start(w->ifp); DELAY(1000); }
-+	}
-+}
 +/* Dec 22: signal in dBm, whatever the card: the drivers here store dBm in ni_rssi, an unsigned byte (-85 is 171), and no ic_max_rssi:
 + * read as it was, every network was at 100% */
 +static int node_dbm(struct ieee80211com *ic, struct ieee80211_node *ni)
@@ -19550,7 +19527,7 @@ index 0000000..9ceac12
 +		if (!e || e == ENETRESET) e = ieee80211_ioctl(ifp, SIOCS80211WPAPARMS, (caddr_t)&wpa);
 +		explicit_bzero(&psk, sizeof psk);
 +	}
-+	printf("wifi: network \"%s\" (%s)\n", ssid, pass && *pass ? "WPA2-PSK" : "open");
++	printf("wifi: network chosen (%s)\n", pass && *pass ? "WPA2-PSK" : "open");
 +	if (e == ENETRESET && (ifp->if_flags & IFF_UP)) {
 +		if (0 && w->kind == WG_B43 && (ifp->if_flags & IFF_RUNNING)) {	/* soft reset: joins never authenticated (Dec 16) */
 +			/* b43 (BCM4331): a radio stop + start left the chip deaf (registers all ones, no Rx) -- and before the
@@ -19699,7 +19676,7 @@ index 0000000..9ceac12
 +	nk.i_key[0].i_keylen = keylen; nk.i_key[0].i_keydat = k;
 +	e = ieee80211_ioctl(ifp, SIOCS80211NWKEY, (caddr_t)&nk);
 +	if (e == ENETRESET && (ifp->if_flags & IFF_UP)) { athc_glue_down(v); e = athc_glue_up(v); }
-+	printf("wifi: network \"%s\" (WEP, %d-bit)\n", ssid, keylen * 8);
++	printf("wifi: network chosen (WEP, %d-bit)\n", keylen * 8);
 +	return e == ENETRESET ? 0 : e;
 +}
 +

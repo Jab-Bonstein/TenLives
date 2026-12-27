@@ -43635,7 +43635,7 @@ index 0000000..6524a75
 +#endif /* B43_XMIT_H_ */
 diff --git a/iokit/Drivers/wifi/b43/b43_net.c b/iokit/Drivers/wifi/b43/b43_net.c
 new file mode 100644
-index 0000000..92e5026
+index 0000000..a5364a0
 --- /dev/null
 +++ b/iokit/Drivers/wifi/b43/b43_net.c
 @@ -0,0 +1,485 @@
@@ -43744,8 +43744,8 @@ index 0000000..92e5026
 +		printf("b43: state %s -> %s (arg %d)\n", ic->ic_state <= 4 ? n[ic->ic_state] : "?", nstate <= 4 ? n[nstate] : "?", arg);
 +	}
 +	if (nstate == IEEE80211_S_ASSOC && ni)	/* Dec 17: which RSN flavour does this AP want, and what do we offer */
-+		printf("b43: assoc %s: AP rsn proto %x akms %x ciphers %x group %x caps %04x | ours akms %x ciphers %x group %x flags %x\n",
-+		    ether_sprintf(ni->ni_bssid), ni->ni_rsnprotos, ni->ni_rsnakms, ni->ni_rsnciphers, ni->ni_rsngroupcipher,
++		printf("b43: assoc: AP rsn proto %x akms %x ciphers %x group %x caps %04x | ours akms %x ciphers %x group %x flags %x\n",
++		    ni->ni_rsnprotos, ni->ni_rsnakms, ni->ni_rsnciphers, ni->ni_rsngroupcipher,
 +		    ni->ni_rsncaps, ic->ic_rsnakms, ic->ic_rsnciphers, ic->ic_rsngroupcipher, ic->ic_flags);
 +	timeout_del(&sc->scan_to);
 +	timeout_del(&sc->amrr_to);

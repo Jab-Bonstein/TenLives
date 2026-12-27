@@ -1693,15 +1693,14 @@ index cf9ba2d..7cdc75d 100644
  /*
   * Allocate a file descriptor for the process.
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
-index 1db4797..061820b 100644
+index 1db4797..b302a5a 100644
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -677,6 +677,8 @@ again:
+@@ -677,6 +677,7 @@ again:
  	bcopy((caddr_t)nd.ni_cnd.cn_nameptr, (caddr_t)p->p_comm,
  	    (unsigned)nd.ni_cnd.cn_namelen);
  	p->p_comm[nd.ni_cnd.cn_namelen] = '\0';
 +	{ extern void cheetah_clock_note(int); cheetah_clock_note(0); }	/* this program's clock starts here (mk_timer.c) */
-+	{ extern void cheetah_exec_note(const char *); cheetah_exec_note(p->p_comm); }	/* Cheetah boot timeline */
  
  	{
  	  /* This is for kdebug */
@@ -1980,7 +1979,7 @@ index ef07687..f15b9d9 100644
  /*
   * Compute the priority of a process when running in user mode.
 diff --git a/bsd/kern/kern_sysctl.c b/bsd/kern/kern_sysctl.c
-index 047eb70..2b62b06 100644
+index 047eb70..f450a5c 100644
 --- a/bsd/kern/kern_sysctl.c
 +++ b/bsd/kern/kern_sysctl.c
 @@ -76,6 +76,7 @@
@@ -1991,7 +1990,7 @@ index 047eb70..2b62b06 100644
  #include <mach/machine.h>
  #include <mach/mach_types.h>
  #include <mach/vm_param.h>
-@@ -332,10 +333,252 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -332,10 +333,238 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		|| name[0] == KERN_PROCARGS
                  || name[0] == KERN_PCSAMPLES
                  || name[0] == KERN_IPC
@@ -2132,20 +2131,6 @@ index 047eb70..2b62b06 100644
 +		*oldlenp = sizeof(out);
 +		return (copyout(out, oldp, sizeof(out)));
 +	}
-+	case 70: {	/* where the processor was at the last 4096 clock ticks: a count, then {program, address, user} each (osfmk/i386/hardclock.c) */
-+		extern void *cheetah_prof_data(unsigned *n);
-+		unsigned n; void *d = cheetah_prof_data(&n);
-+		if (newp != NULL)
-+			return (EPERM);
-+		if ((error = suser(p->p_ucred, &p->p_acflag)))
-+			return (error);
-+		if (oldp == NULL || oldlenp == NULL || *oldlenp < 4 + 4096 * 24)
-+			return (ENOMEM);
-+		if ((error = copyout(&n, oldp, 4)) || (error = copyout(d, (char *)oldp + 4, 4096 * 24)))
-+			return (error);
-+		*oldlenp = 4 + 4096 * 24;
-+		return (0);
-+	}
 +	case 68: {	/* kern.cheetah_ui (Dec 21): the TenLives menus helper (root). Read: status + queued clicks/keys
 +			 * (IOBootFramebuffer.cpp cheetah_ui_read). Write: {op, a, b, c, d, e} + data (cheetah_ui_cmd). */
 +		extern int cheetah_ui_read(int *out, int maxInts);
@@ -2244,7 +2229,7 @@ index 047eb70..2b62b06 100644
  	case KERN_OSTYPE:
  		return (sysctl_rdstring(oldp, oldlenp, newp, ostype));
  	case KERN_OSRELEASE:
-@@ -361,6 +604,9 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -361,6 +590,9 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		if ((error = sysctl_int(oldp, oldlenp, newp, newlen, &level)) ||
  		    newp == NULL)
  			return (error);
@@ -2254,7 +2239,7 @@ index 047eb70..2b62b06 100644
  		if (level < securelevel && p->p_pid != 1)
  			return (EPERM);
  		securelevel = level;
-@@ -464,7 +710,21 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -464,7 +696,21 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		if(!PEGetMachineName(dummy,64))
  			return(EINVAL);
  		return (sysctl_rdstring(oldp, oldlenp, newp, dummy));
@@ -2276,7 +2261,7 @@ index 047eb70..2b62b06 100644
  		if(!PEGetModelName(dummy,64))
  			return(EINVAL);
  		return (sysctl_rdstring(oldp, oldlenp, newp, dummy));
-@@ -493,7 +753,13 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -493,7 +739,13 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  	case HW_PAGESIZE:
  		return (sysctl_rdint(oldp, oldlenp, newp, page_size));
  	case HW_EPOCH:
@@ -6779,10 +6764,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..2918f95
+index 0000000..424eed8
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3343 @@
+@@ -0,0 +1,3170 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -6817,18 +6802,13 @@ index 0000000..2918f95
 +extern "C" {
 +#include <kern/clock.h>
 +#include <pexpert/pexpert.h>
-+void cheetah_stats_panic(void);
-+int cheetah_stats_text(char *, int);
 +extern "C" void cheetah_give_way(void);	/* hardclock.c: others first, between two pieces of a long transfer */
-+extern "C" int cheetah_exec_text(char *, int);
-+int cheetah_threads_text(char *, int);
 +}
 +
 +extern "C" boolean_t PE_parse_boot_arg(char *, void *);
 +#define USBLOG(fmt, args...) IOLog("CheetahUSB: " fmt, ## args)
 +extern "C" int cheetah_devlog(void);	/* hardclock.c */
 +#include "CheetahInput.inc"		/* HID descriptors, hot keys, multitouch (Dec 19) */
-+extern "C" int cheetah_rt_demoted;	/* osfmk/kern/priority.c */
 +
 +/* ------------------------------------------------------------------ EHCI registers / structures */
 +enum {	/* operational registers (offset from CAPLENGTH) */
@@ -7019,7 +6999,6 @@ index 0000000..2918f95
 +    UInt32 raWin, hashBits, nHash;			/* window size (64 KB, larger on huge-RAM Macs), hash table size */
 +    UInt64 rBase[RA_NR]; UInt32 rSlots[RA_NR]; int nr;	/* "big RAM" ranges the cache lives in (below and above 4 GB) */
 +    UInt32 *cWin, *cNext, *cHead, cHand;
-+    UInt32 stReads, stSmall, stHits, stMisses, stWrites, stMsRead, stMsWrite, stWHits;
 +    UInt32 cHash(UInt32 w) { return (w * 2654435761u) >> (32 - hashBits); }
 +    int cFind(UInt32 w) { for (UInt32 x = cHead[cHash(w)]; x; x = cNext[x - 1]) if (cWin[x - 1] == w + 1) return (int)x - 1; return -1; }
 +    void cUnlink(int sl) {
@@ -7214,7 +7193,6 @@ index 0000000..2918f95
 +}
 +
 +
-+volatile UInt32 gInOverrun, gInGaps, gInMaxGap, gInScroll, gInTp;
 +class AppleCheetahUSBMouse : public IOHIPointing
 +{
 +    OSDeclareDefaultStructors(AppleCheetahUSBMouse)
@@ -7306,7 +7284,6 @@ index 0000000..2918f95
 +
 +void AppleCheetahUSBMouse::track(int nf, const SInt32 *x, const SInt32 *y, UInt32 b)
 +{
-+    gInTp++;
 +    UInt32 buttons = btn;
 +    if (b && !btn) buttons = nf >= 2 ? 2 : 1;		/* click with two fingers on the pad = secondary click */
 +    if (!b) buttons = 0;
@@ -7352,7 +7329,7 @@ index 0000000..2918f95
 +        SInt32 step = gestLines ? 250 : 600;
 +        SInt32 lines = sacy / step, cols = sacx / step;		/* one line per 2.5 mm (the first per 6 mm) */
 +        sacx -= cols * step; sacy -= lines * step;
-+        if (lines || cols) { gestLines++; gInScroll++; gCheetahScrollPad = 1; dispatchScrollWheelEvent((short)lines, (short)-cols, 0, now); gCheetahScrollPad = 0; }	/* fingers up = scroll up (10.0 style) */
++        if (lines || cols) { gestLines++; gCheetahScrollPad = 1; dispatchScrollWheelEvent((short)lines, (short)-cols, 0, now); gCheetahScrollPad = 0; }	/* fingers up = scroll up (10.0 style) */
 +        accx = accy = 0;
 +    } else {
 +        sacx = sacy = 0;
@@ -7689,87 +7666,6 @@ index 0000000..2918f95
 +    return true;
 +}
 +
-+/* Cheetah: who holds hc->lock and since when (the stats thread reports it when it can't get the lock) */
-+static volatile const char *gUsbLockWhat;
-+static volatile UInt64 gUsbLockSince;
-+extern "C" { extern unsigned cheetah_poll_beat; int cheetah_stall_text(char *, unsigned); extern const char *volatile cheetah_usb_what; extern unsigned cheetah_usb_since, ipstat_ticks;
-+             extern unsigned cheetah_stats_beat; extern int cheetah_stats_stage; }
-+static UInt64 usb_now_ms(void) { AbsoluteTime t; UInt64 ns; clock_get_uptime(&t); absolutetime_to_nanoseconds(t, &ns); return ns / 1000000ULL; }
-+#define USB_HOLD(what) do { gUsbLockWhat = (what); gUsbLockSince = usb_now_ms(); cheetah_usb_what = (what); cheetah_usb_since = ipstat_ticks; } while (0)
-+#define USB_FREE() do { gUsbLockWhat = 0; cheetah_usb_what = 0; } while (0)
-+#define STATS_STAGE(n) do { cheetah_stats_stage = (n); cheetah_stats_beat = ipstat_ticks; } while (0)
-+
-+/* stats to disk: every 30 s, a text snapshot into the unused gap before partition 1 (LBA 1024..1151,
-+ * 16 rotating 4 KB slots) -- read on another Mac with dd, no photos needed */
-+struct ipdump { AppleCheetahUSBHost *hc; AppleCheetahUSBDisk *disk; };
-+static void statsDumpThread(void *arg)
-+{
-+    struct ipdump *d = (struct ipdump *) arg;
-+    static char text[16384];
-+    UInt8 *mbr = (UInt8 *) IOMalloc(512);
-+    if (!mbr) return;
-+    IOLockLock(d->hc->lock);
-+    int r = d->disk->rw(false, 0, 1, d->hc->dma);
-+    if (!r) bcopy(d->hc->dma, mbr, 512);
-+    IOLockUnlock(d->hc->lock);
-+    UInt32 p1 = mbr[454] | (mbr[455] << 8) | (mbr[456] << 16) | ((UInt32) mbr[457] << 24);
-+    UInt8 t1 = mbr[450];
-+    bool ok = !r && mbr[510] == 0x55 && mbr[511] == 0xaa && (t1 == 0x0b || t1 == 0x0c) && p1 >= 2048;
-+    IOFree(mbr, 512);
-+    USBLOG("stats dump: MBR p1 type %x start %d -> %s\n", t1, (int) p1, ok ? "enabled" : "off");
-+    if (!ok) return;
-+    /* each boot gets its own 4 slots (LBA 1024 + (boot % 4) * 128), so a hung boot's snapshots survive the
-+     * next boots; the counter lives in LBA 1536 ("IPBOOT" + 4-byte little-endian count) */
-+    UInt32 boot = 0;
-+    IOLockLock(d->hc->lock);
-+    if (!d->disk->rw(false, 1536, 1, d->hc->dma)) {
-+        UInt8 *c = (UInt8 *) d->hc->dma;
-+        if (!bcmp(c, "IPBOOT", 6)) boot = (c[6] | (c[7] << 8) | (c[8] << 16) | ((UInt32) c[9] << 24)) + 1;
-+        bzero(c, 512); bcopy("IPBOOT", c, 6);
-+        c[6] = boot; c[7] = boot >> 8; c[8] = boot >> 16; c[9] = boot >> 24;
-+        d->disk->rw(true, 1536, 1, d->hc->dma);
-+    }
-+    IOLockUnlock(d->hc->lock);
-+    UInt32 base = 1024 + (boot % 4) * 128;
-+    USBLOG("stats dump: boot %d, slots at %d\n", (int) boot, (int) base);
-+    for (UInt32 seq = 0; ; seq++) {
-+        STATS_STAGE(1);
-+        IOSleep(seq ? 30000 : 5000);
-+        STATS_STAGE(2);
-+        bzero(text, sizeof text);
-+        AbsoluteTime now; UInt64 ns; clock_get_uptime(&now); absolutetime_to_nanoseconds(now, &ns);
-+        int l = sprintf(text, "IPSTATS boot %d seq %d uptime %d s\n", (int) boot, (int) seq, (int) (ns / 1000000000ULL));
-+        { AppleCheetahUSBDisk *k = d->disk;
-+          l += sprintf(text + l, "disk: cache %u MB%s; reads %u (small %u: cache hits %u misses %u) %u ms; writes %u %u ms (into cache %u)\n",
-+                       (unsigned) (((UInt64) k->nSlots * k->raWin) >> 20), k->hiBase ? " high" : "",
-+                       (unsigned) k->stReads, (unsigned) k->stSmall, (unsigned) k->stHits, (unsigned) k->stMisses,
-+                       (unsigned) k->stMsRead, (unsigned) k->stWrites, (unsigned) k->stMsWrite, (unsigned) k->stWHits); }
-+        l += cheetah_exec_text(text + l, 6000);
-+        l += cheetah_threads_text(text + l, 4500);
-+        cheetah_stats_text(text + l, sizeof text - l - 1);
-+        text[sizeof text - 1] = 0;
-+        /* don't wait forever for the lock: if it's stuck, say who holds it and write anyway */
-+        STATS_STAGE(3);
-+        bool got = false;
-+        for (int w = 0; w < 200 && !(got = IOLockTryLock(d->hc->lock)); w++) IOSleep(100);
-+        if (!got) {
-+            const char *what = (const char *) gUsbLockWhat;
-+            int held = what ? (int) (usb_now_ms() - gUsbLockSince) / 1000 : -1;
-+            char note[160];
-+            sprintf(note, "!!! USB lock not free for 20 s: holder '%s' for %d s -- writing anyway\n", what ? what : "?", held);
-+            int nl = strlen(note), tl = strlen(text);
-+            if (tl + nl < (int) sizeof text - 1) bcopy(note, text + tl, nl + 1);
-+            USBLOG("%s", note);
-+        }
-+        STATS_STAGE(4);
-+        if (got) USB_HOLD("stats write");
-+        bcopy(text, d->hc->dma, 16384);
-+        d->disk->rw(true, base + (seq % 4) * 32, 32, d->hc->dma);
-+        if (got) { USB_FREE(); IOLockUnlock(d->hc->lock); }
-+        STATS_STAGE(5);
-+    }
-+}
-+static void perfTest(AppleCheetahUSBHost *hc, AppleCheetahUSBDisk *disk);
 +void AppleCheetahEHCI::probeRootPorts()
 +{
 +    for (UInt32 p = 0; p < nports && p < 16; p++) {
@@ -7801,10 +7697,6 @@ index 0000000..2918f95
 +            OSObject *dt = start[i]->getProperty(kIOBlockStorageDeviceTypeKey);
 +            OSString *ds = OSDynamicCast(OSString, dt);
 +            USBLOG("disk registered (device-type %s)\n", ds ? ds->getCStringNoCopy() : "?");
-+            { unsigned int pf = 0; if (PE_parse_boot_arg("perf", &pf) && pf) perfTest(this, (AppleCheetahUSBDisk *)start[i]); }
-+            { static bool dumping; if (!dumping) { dumping = true;
-+                struct ipdump *dd = (struct ipdump *) IOMalloc(sizeof *dd);
-+                if (dd) { dd->hc = this; dd->disk = (AppleCheetahUSBDisk *) start[i]; IOCreateThread(&statsDumpThread, dd); } } }
 +        }
 +        else start[i]->start(this);
 +    }
@@ -7979,52 +7871,6 @@ index 0000000..2918f95
 +    for (int p = 1; p <= hub->nports; p++) control(hub, 0x23, 3 /* SET_FEATURE */, 8 /* PORT_POWER */, p, 0, 0);
 +    IOSleep(pwrWait);
 +    scanHub(hub, depth);
-+}
-+
-+/* boot-arg "perf": measure the machine (caching, timers, memory, USB) and pause so it can be photographed */
-+static inline UInt64 pf_tsc(void) { UInt32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return ((UInt64)hi << 32) | lo; }
-+static inline UInt64 pf_msr(UInt32 m) { UInt32 lo, hi; __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(m)); return ((UInt64)hi << 32) | lo; }
-+static UInt64 pf_ns(void) { AbsoluteTime t; UInt64 ns; clock_get_uptime(&t); absolutetime_to_nanoseconds(t, &ns); return ns; }
-+#define PF_MS(t) ((unsigned long)((t) / 1000000ULL))
-+static void perfTest(AppleCheetahUSBHost *hc, AppleCheetahUSBDisk *disk)
-+{
-+    static char pb[1400]; int pl = 0;
-+#define IOLog(...) do { IOLog(__VA_ARGS__); if (pl < 1250) { sprintf(pb + pl, __VA_ARGS__); pl += strlen(pb + pl); } } while (0)
-+    UInt32 cr0, cr4;
-+    __asm__ volatile("mov %%cr0, %0" : "=r"(cr0)); __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
-+    IOLog("PERF cr0 %08lx (CD=%d NW=%d) cr4 %08lx\n", (unsigned long)cr0, (int)((cr0 >> 30) & 1), (int)((cr0 >> 29) & 1), (unsigned long)cr4);
-+    UInt64 cap = pf_msr(0xfe), def = pf_msr(0x2ff);
-+    IOLog("PERF MTRR cap %lx def %lx (type %d, enabled %d)\n", (unsigned long)cap, (unsigned long)def, (int)(def & 0xff), (int)((def >> 11) & 1));
-+    for (int i = 0; i < (int)(cap & 0xff) && i < 10; i++) {
-+        UInt64 b = pf_msr(0x200 + 2 * i), m = pf_msr(0x201 + 2 * i);
-+        if (m & 0x800) IOLog("PERF  var%d base %08lx%08lx mask %08lx%08lx\n", i, (unsigned long)(b >> 32), (unsigned long)b, (unsigned long)(m >> 32), (unsigned long)m);
-+    }
-+    UInt64 t0 = pf_tsc(), n0 = pf_ns(); IODelay(100000); UInt64 t1 = pf_tsc(), n1 = pf_ns();
-+    unsigned long mhz = (unsigned long)((t1 - t0) / 100000);
-+    IOLog("PERF IODelay(100ms): tsc %lu M, uptime %lu ms -> TSC about %lu MHz\n", (unsigned long)((t1 - t0) / 1000000), PF_MS(n1 - n0), mhz);
-+    if (!mhz) mhz = 1;
-+    t0 = pf_tsc(); n0 = pf_ns(); IOSleep(100); t1 = pf_tsc(); n1 = pf_ns();
-+    IOLog("PERF IOSleep(100): %lu ms by TSC, uptime %lu ms\n", (unsigned long)((t1 - t0) / (mhz * 1000)), PF_MS(n1 - n0));
-+    volatile UInt32 x = 0; t0 = pf_tsc();
-+    for (UInt32 i = 0; i < 100000000; i++) x += i;
-+    t1 = pf_tsc(); IOLog("PERF 100M-add loop: %lu ms (a 2011 i5 should be ~100-200)\n", (unsigned long)((t1 - t0) / (mhz * 1000)));
-+    UInt8 *a = (UInt8 *)IOMalloc(4 << 20), *b = (UInt8 *)IOMalloc(4 << 20);
-+    if (a && b) {
-+        t0 = pf_tsc(); for (int r = 0; r < 8; r++) bcopy(a, b, 4 << 20); t1 = pf_tsc();
-+        IOLog("PERF copy 32 MB: %lu ms (should be ~10)\n", (unsigned long)((t1 - t0) / (mhz * 1000)));
-+    }
-+    if (a) IOFree(a, 4 << 20); if (b) IOFree(b, 4 << 20);
-+    IOLockLock(hc->lock);
-+    t0 = pf_tsc(); int err = 0;
-+    for (int r = 0; r < 64; r++) err |= disk->rw(false, 1000 + r * 8, 8, hc->dma);
-+    t1 = pf_tsc(); IOLog("PERF USB 64 x 4 KB reads: %lu ms, err %d\n", (unsigned long)((t1 - t0) / (mhz * 1000)), err);
-+    t0 = pf_tsc();
-+    for (int r = 0; r < 16; r++) err |= disk->rw(false, 100000 + r * 128, 128, hc->dma);
-+    t1 = pf_tsc(); IOLog("PERF USB 16 x 64 KB reads: %lu ms, err %d\n", (unsigned long)((t1 - t0) / (mhz * 1000)), err);
-+    IOLockUnlock(hc->lock);
-+    IOLog("PERF done -- photo this, then hold the power button\n");
-+#undef IOLog
-+    panic("speed test\n%s", pb);
 +}
 +
 +/* enumerate whatever is newly connected to a hub's ports (start-up, and the ~1 s hot-plug poll) */
@@ -8415,7 +8261,6 @@ index 0000000..2918f95
 + * re-arm the chain once it has run out. */
 +#define EH_RING 16
 +#define EH_RING_TP 48
-+extern volatile UInt32 gInOverrun, gInGaps, gInMaxGap, gInScroll, gInTp;
 +static inline UInt32 ehWant(AppleCheetahUSBHost::hidpipe *h) { return h->len > 8 ? h->len : (h->p.mps > 8 ? 8 : h->p.mps); }
 +
 +void AppleCheetahEHCI::armRing(hidpipe *h)
@@ -8462,33 +8307,15 @@ index 0000000..2918f95
 +            h->qhead++;
 +        }
 +        if (halted) { h->p.qh->token &= TOK_DT; armRing(h); continue; }
-+        if (h->qhead >= h->nring) { if (h->len > 8) gInOverrun++; armRing(h); }	/* ran past the last one: reports lost */
++        if (h->qhead >= h->nring) armRing(h);	/* ran past the last one: reports lost */
 +    }
 +}
 +
 +void AppleCheetahUSBHost::pollThread(void *arg)
 +{
 +    AppleCheetahUSBHost *me = (AppleCheetahUSBHost *)arg;
-+    UInt32 tick = 0; UInt64 last = 0, minute = 0;
++    UInt32 tick = 0;
 +    while (me->running) {
-+        if (me == gInjectHost) {		/* Dec 20: why the pointer stops -- poll gaps, lost reports, scrolls, once a minute */
-+            UInt64 t = usb_now_ms();
-+            if (last && t - last > 40) { gInGaps++; if (t - last > gInMaxGap) gInMaxGap = (UInt32)(t - last); }
-+            {   /* Dec 23: what makes the Mac stand still (osfmk/i386/hardclock.c); at most 600 lines */
-+                static char line[1200]; static int said; unsigned g = last && t - last > 60 ? (unsigned)(t - last) : 0;
-+                while (cheetah_stall_text(line, g)) { if (said < 600) { said++; IOLog("%s", line); } if (line[8] == 'p') break; }
-+                cheetah_poll_beat = ipstat_ticks;
-+            }
-+            last = t;
-+            if (!minute) minute = t;
-+            if (t - minute >= 60000) {
-+                { static int said;
-+                  if (cheetah_rt_demoted != said) { said = cheetah_rt_demoted; USBLOG("real-time threads put back to normal priority so far: %d\n", said); } }
-+                if (gInTp) USBLOG("input last minute: trackpad reports %u, poll gaps >40 ms %u (longest %u ms), trackpad buffer overruns %u, scroll events %u\n",
-+                                  (unsigned) gInTp, (unsigned) gInGaps, (unsigned) gInMaxGap, (unsigned) gInOverrun, (unsigned) gInScroll);
-+                gInTp = gInGaps = gInMaxGap = gInOverrun = gInScroll = 0; minute = t;
-+            }
-+        }
 +        for (int i = 0; i < me->nhid; i++)		/* mouse keys move every tick while held */
 +            if (me->hid[i].kind == 1 && me->hid[i].client) ((AppleCheetahUSBKeyboard *)me->hid[i].client)->tick();
 +        me->pollHID();
@@ -8496,10 +8323,8 @@ index 0000000..2918f95
 +        if (++tick % 400 == 0) {				/* hot-plug, ~4 s: root ports, then hubs (it holds the controller) */
 +            me->probeRootPorts();
 +            IOLockLock(me->lock);
-+            USB_HOLD("hub scan");
 +            for (int i = 1; i < MAXDEV; i++)
 +                if (me->devs[i].used && me->devs[i].isHub) me->scanHub(&me->devs[i], me->devs[i].tier);
-+            USB_FREE();
 +            IOLockUnlock(me->lock);
 +            me->startPending();
 +        }
@@ -8579,7 +8404,7 @@ index 0000000..2918f95
 +            UInt32 wl = w * per, s = lba > wl ? lba : wl, e = lba + count < wl + per ? lba + count : wl + per;
 +            int sl = cFind(w);
 +            if (sl < 0 && hiBase && s == wl && e == wl + per) sl = cAlloc(w);
-+            if (sl >= 0) { cPut(sl, (s - wl) * blockSize, buf + (s - lba) * blockSize, (e - s) * blockSize); stWHits++; }
++            if (sl >= 0) { cPut(sl, (s - wl) * blockSize, buf + (s - lba) * blockSize, (e - s) * blockSize); }
 +        }
 +    }
 +    for (int tries = 0; tries < 3; tries++) {
@@ -8663,7 +8488,7 @@ index 0000000..2918f95
 +{
 +    /* the caller's memory is copied through a private staging buffer OUTSIDE hc->lock: copying into
 +     * pageable memory can fault, and a page-in needs this disk -- with the lock held that deadlocked
-+     * every disk I/O (and the stats writer) forever */
++     * every disk I/O forever */
 +    bool write = buffer->getDirection() == kIODirectionOut;
 +    UInt32 per = 65536 / blockSize, done = 0;
 +    static int logged;
@@ -8671,17 +8496,13 @@ index 0000000..2918f95
 +    UInt8 *stage = (UInt8 *) IOMalloc(65536);
 +    if (!stage) return kIOReturnNoMemory;
 +    IOReturn ret = kIOReturnSuccess;
-+    UInt64 t0 = usb_now_ms();
-+    if (write) stWrites++; else stReads++;
 +    if (!write && !cacheReady && blockSize && RA_WIN % blockSize == 0) cacheSetup();
 +    if (!write && cacheReady && (hiBase || nblks < raWin / blockSize)) {
 +        UInt32 per = raWin / blockSize, pos = block, end = block + nblks;
 +        int r = 0;
-+        if (nblks < per) stSmall++;
 +        while (pos < end) {
 +            UInt32 w = pos / per, wend = (w + 1) * per, hi = end < wend ? end : wend;
 +            IOLockLock(hc->lock);
-+            USB_HOLD("disk read (cache)");
 +            int sl = cFind(w);
 +            if (sl < 0) {
 +                UInt32 lba0 = w * per, n = per;
@@ -8692,10 +8513,8 @@ index 0000000..2918f95
 +                    if (!(r = rw(false, lba0 + k, c, hc->dma))) { if (k == 0) sl = cAlloc(w); cPut(sl, k * blockSize, hc->dma, c * blockSize); }
 +                }
 +                if (r && sl >= 0) { cUnlink(sl); sl = -1; }
-+                if (!r) stMisses++;
-+            } else stHits++;
++            }
 +            if (!r) cGet(sl, (pos - w * per) * blockSize, stage, (hi - pos) * blockSize);
-+            USB_FREE();
 +            IOLockUnlock(hc->lock);
 +            if (r) break;
 +            buffer->writeBytes((pos - block) * blockSize, stage, (hi - pos) * blockSize);	/* outside the lock: may fault */
@@ -8703,7 +8522,6 @@ index 0000000..2918f95
 +        }
 +        if (r) { USBLOG("disk: cached read of %d blocks at %d failed\n", (int)nblks, (int)block); ret = kIOReturnIOError; }
 +        IOFree(stage, 65536);
-+        stMsRead += (UInt32)(usb_now_ms() - t0);
 +        return ret;
 +    }
 +    while (done < nblks) {
@@ -8711,11 +8529,9 @@ index 0000000..2918f95
 +        UInt32 bytes = n * blockSize;
 +        if (write) buffer->readBytes(done * blockSize, stage, bytes);
 +        IOLockLock(hc->lock);
-+        USB_HOLD(write ? "disk write" : "disk read");
 +        if (write) bcopy(stage, hc->dma, bytes);
 +        int r = rw(write, block + done, n, hc->dma);
 +        if (!r && !write) bcopy(hc->dma, stage, bytes);
-+        USB_FREE();
 +        IOLockUnlock(hc->lock);
 +        if (r) {
 +            USBLOG("disk: %s of %d blocks at %d failed\n", write ? "write" : "read", (int)n, (int)(block + done));
@@ -8725,7 +8541,6 @@ index 0000000..2918f95
 +        done += n; cheetah_give_way();	/* a new swap file: 80 MB on end, and the whole Mac stood still for 2 s (Dec 23) */
 +    }
 +    IOFree(stage, 65536);
-+    if (write) stMsWrite += (UInt32)(usb_now_ms() - t0); else stMsRead += (UInt32)(usb_now_ms() - t0);
 +    return ret;
 +}
 +
@@ -8740,9 +8555,7 @@ index 0000000..2918f95
 +{
 +    UInt8 cdb[10]; bzero(cdb, 10); cdb[0] = 0x35;
 +    IOLockLock(hc->lock);
-+    USB_HOLD("sync cache");
 +    scsi(cdb, 10, 0, 0, false, 10000);
-+    USB_FREE();
 +    IOLockUnlock(hc->lock);
 +    return kIOReturnSuccess;
 +}
@@ -8843,7 +8656,6 @@ index 0000000..2918f95
 +        if (!was) hotkey(u == 0x7f ? HK_MUTE : u == 0x80 ? HK_VOLUP : HK_VOLDN);
 +        r[i] = 0;
 +    }
-+    for (int i = 2; i < 8; i++) if (r[i] == 0x46 || r[i] == 0x47 || r[i] == 0x48) cheetah_stats_panic();	/* PrtSc / ScrLk / Pause: where did the time go */
 +    if (km && !(realMouse && *realMouse)) {	/* mouse keys while there is no real mouse: these usages are pointer */
 +        UInt8 a = 0; bool b1 = false, click = false;
 +        for (int i = 2; i < 8; i++) {
@@ -10994,10 +10806,10 @@ index 0000000..2be8796
 +}
 diff --git a/iokit/Drivers/wifi/AppleCheetahAthn.cpp b/iokit/Drivers/wifi/AppleCheetahAthn.cpp
 new file mode 100644
-index 0000000..c90d889
+index 0000000..b0b6906
 --- /dev/null
 +++ b/iokit/Drivers/wifi/AppleCheetahAthn.cpp
-@@ -0,0 +1,627 @@
+@@ -0,0 +1,621 @@
 +/*
 + * AppleCheetahAthn -- Atheros 802.11a/b/g/n Wi-Fi for Mac OS X 10.0 on Intel Macs (AR5416/AR5418, AR9160,
 + * AR9280/AR928X, AR9285, AR9287, AR9380/AR9485: the Atheros cards Apple shipped 2006-2011).
@@ -11141,7 +10953,6 @@ index 0000000..c90d889
 +extern "C" int cheetah_b43_pctl;	/* b43 HT-PHY transmit power mode (phy_ht.c) */
 +extern "C" int cheetah_b43_txidx;	/* b43 HT-PHY fixed tx gain entry */
 +extern "C" int cheetah_b43_maxrate, cheetah_b43_filter;
-+extern "C" unsigned int cheetah_crash_mode, cheetah_watch_ticks;
 +extern "C" int cheetah_airport(int cmd, const unsigned char *in, int inLen, unsigned char *out, int *outLen, int *ret)
 +{
 +    if (!gCheetahWiFi) return 6;	/* ENXIO */
@@ -11548,11 +11359,6 @@ index 0000000..c90d889
 +        if (me->radioOn) { athc_glue_down(me->sc); int e = athc_glue_up(me->sc); WLOG("radio restarted (%d)\n", e); }
 +        return kIOReturnSuccess;
 +    }
-+    case 0x42:								/* our tests: report crashes over the wire and restart; watchdog */
-+        if (c->inLen >= 4) cheetah_crash_mode = rbe32(c->in);
-+        if (c->inLen >= 8) cheetah_watch_ticks = rbe32(c->in + 4) * 100;
-+        if (c->inLen >= 12 && cheetah_crash_mode && rbe32(c->in + 8) == 57005) panic("test panic, asked for");
-+        return kIOReturnSuccess;
 +    case 8:								/* start a scan */
 +        if (!me->radioOn) { int e = athc_glue_up(me->sc); WLOG("scan: radio up -> %d\n", e); if (e == 0) me->radioOn = true; }
 +        WLOG("scan (radio %s)\n", me->radioOn ? "on" : "off");
@@ -27260,14 +27066,14 @@ index 4c72153..dbdc364 100644
      AbsoluteTime uptime;
  
 diff --git a/iokit/Kernel/IOStartIOKit.cpp b/iokit/Kernel/IOStartIOKit.cpp
-index 23268cd..bd41e2a 100644
+index 23268cd..52167ca 100644
 --- a/iokit/Kernel/IOStartIOKit.cpp
 +++ b/iokit/Kernel/IOStartIOKit.cpp
 @@ -66,6 +66,7 @@ void IOKitResetTime( void )
  }
  
  
-+extern "C" unsigned ipstat_ticks;	/* osfmk/i386/hardclock.c: timer interrupts seen */
++extern "C" unsigned cheetah_ticks;	/* osfmk/i386/hardclock.c: timer interrupts seen */
  void StartIOKit( void * p1, void * p2, void * p3, void * p4 )
  {
      IOPlatformExpertDevice *	rootNub;
@@ -27280,9 +27086,9 @@ index 23268cd..bd41e2a 100644
 +        __asm__ volatile("pushfl; popl %0" : "=r"(f));
 +        __asm__ volatile("inb $0x21, %0" : "=a"(m1)); __asm__ volatile("inb $0xa1, %0" : "=a"(m2));
 +        __asm__ volatile("outb %0, $0x43" : : "a"((unsigned char)0)); __asm__ volatile("inb $0x40, %0" : "=a"(cnt_lo1));
-+        t0 = ipstat_ticks;
++        t0 = cheetah_ticks;
 +        IODelay(100000);
-+        t1 = ipstat_ticks;
++        t1 = cheetah_ticks;
 +        __asm__ volatile("outb %0, $0x43" : : "a"((unsigned char)0)); __asm__ volatile("inb $0x40, %0" : "=a"(cnt_lo2));
 +        IOLog("Cheetah: timer ticks %u -> %u in 100 ms (want ~10); IF=%d, PIC masks %02x %02x, PIT counter %02x -> %02x\n",
 +              t0, t1, (f >> 9) & 1, m1, m2, cnt_lo1, cnt_lo2);
@@ -27345,9 +27151,9 @@ index 23268cd..bd41e2a 100644
 +        IOLog("Cheetah: IOKit step: startup extensions\n");
          gIOCatalogue->recordStartupExtensions();
  
-+        IOLog("Cheetah: IOKit step: register platform (ticks %u)\n", ipstat_ticks);
++        IOLog("Cheetah: IOKit step: register platform (ticks %u)\n", cheetah_ticks);
          rootNub->registerService();
-+        IOLog("Cheetah: IOKit started (ticks %u)\n", ipstat_ticks);
++        IOLog("Cheetah: IOKit started (ticks %u)\n", cheetah_ticks);
      }
  }
  
@@ -29995,7 +29801,7 @@ index 1e43a84..28656ec 100644
  char *
  machine_boot_info(char *buf, vm_size_t size)
 diff --git a/osfmk/i386/AT386/video_console.c b/osfmk/i386/AT386/video_console.c
-index c795dad..1224846 100644
+index c795dad..93c7f5a 100644
 --- a/osfmk/i386/AT386/video_console.c
 +++ b/osfmk/i386/AT386/video_console.c
 @@ -626,7 +626,7 @@ static void reversecursor(int xx, int yy)
@@ -30007,7 +29813,7 @@ index c795dad..1224846 100644
  			case 8:
  				where.longptr[0] = ~where.longptr[0];
  				where.longptr[1] = ~where.longptr[1];
-@@ -1482,8 +1482,42 @@ vcputc(int l, int u, int c)
+@@ -1482,8 +1482,41 @@ vcputc(int l, int u, int c)
   * pre-clock printfs get flushed and that panics get fully displayed.
   */
  
@@ -30020,7 +29826,6 @@ index c795dad..1224846 100644
 +void
 +ip_serial_putc(unsigned char c)
 +{
-+    { extern void cheetah_con(char); cheetah_con((char) c); }	/* Cheetah: console tail for the stats dump */
 +	int n;
 +	unsigned char lsr;
 +
@@ -30050,7 +29855,7 @@ index c795dad..1224846 100644
      vcputc(0, 0, ch);
  }
  
-@@ -1937,4 +1971,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
+@@ -1937,4 +1970,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
              disableConsoleOutput = TRUE;
              break;
  	}
@@ -30342,153 +30147,20 @@ index 2b1f9ac..a7e053d 100644
  	set_ts(); \
      }
 diff --git a/osfmk/i386/hardclock.c b/osfmk/i386/hardclock.c
-index 3112146..17ade26 100644
+index 3112146..545a1bb 100644
 --- a/osfmk/i386/hardclock.c
 +++ b/osfmk/i386/hardclock.c
-@@ -138,6 +138,538 @@ int paranoid_current = 0;
+@@ -138,6 +138,83 @@ int paranoid_current = 0;
  int paranoid_cpu = 0;
  #endif	/* PARANOID_KDB */
  
-+/* ---- Cheetah: where does the time go? clock-tick sampler + trap/interrupt counters, shown by F12 ---- */
++/* ---- Cheetah ---- */
 +#include <kern/processor.h>
-+unsigned ipstat_ticks, ipstat_idle, ipstat_kern, ipstat_user;
-+unsigned ipstat_trap[32], ipstat_ktrap[32], ipstat_intr[32];
-+#define IPS_NPC 256
-+static struct { unsigned pc, n; char name[12]; } ipstat_pc[IPS_NPC];
-+static struct { unsigned n; char name[12]; } ipstat_proc[24];
-+extern const char *cheetah_current_proc_name(void);
-+
-+static void ips_name(char *d, const char *s) { int i; for (i = 0; i < 11 && s[i]; i++) d[i] = s[i]; d[i] = 0; }
-+static int ips_eq(const char *a, const char *b) { int i; for (i = 0; i < 11; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; } return 1; }
-+
-+
-+/* guest (PowerPC) call chain of a sampled WindowServer thread: cpu_t sits at the base of the
-+ * 512 KB-aligned native stack; lr at +388, r1 at +4; PPC frames: [sp] backchain, [sp+8] saved lr */
-+#include <vm/pmap.h>
-+#include <vm/vm_map.h>
++#include <kern/task.h>
++#include <kern/thread.h>
 +#include <kern/thread_act.h>
-+struct ips_ctx { unsigned esp, lr, ret, r1, r3, r25, r29, n56, l3, stk[8]; };
-+static struct ips_ctx ips_cur;
-+static struct { unsigned a, b, c, n; } ipstat_chain[24];
-+extern int copyin(const char *, char *, unsigned);
-+static int ips_rd(unsigned va, unsigned *out)
-+{
-+	pmap_t pm = current_act()->map->pmap;
-+	unsigned v;
-+	if (!pmap_extract(pm, va & ~0xfffu)) return 0;
-+	if (copyin((const char *) va, (char *) &v, 4)) return 0;
-+	*out = ((v & 0xff) << 24) | ((v & 0xff00) << 8) | ((v >> 8) & 0xff00) | (v >> 24);
-+	return 1;
-+}
-+static void ips_chain(unsigned uesp)
-+{
-+	unsigned base = uesp & ~0x7ffffu, lr = 0, sp = 0, l1 = 0, l2 = 0, i, low = 0;
-+	unsigned v;
-+	if (!pmap_extract(current_act()->map->pmap, base)) return;
-+	if (copyin((const char *) (base + 388), (char *) &lr, 4)) return;	/* native order */
-+	if (copyin((const char *) (base + 4), (char *) &sp, 4)) return;
-+	bzero((char *) &ips_cur, sizeof ips_cur);
-+	ips_cur.esp = uesp; ips_cur.lr = lr; ips_cur.r1 = sp;
-+	(void) copyin((const char *) (base + 408), (char *) &ips_cur.ret, 4);
-+	(void) copyin((const char *) (base + 12), (char *) &ips_cur.r3, 4);
-+	(void) copyin((const char *) (base + 100), (char *) &ips_cur.r25, 4);
-+	(void) copyin((const char *) (base + 116), (char *) &ips_cur.r29, 4);
-+	if (pmap_extract(current_act()->map->pmap, uesp & ~0xfffu) && ((uesp + 31) & ~0xfffu) == (uesp & ~0xfffu))
-+		(void) copyin((const char *) uesp, (char *) ips_cur.stk, 32);
-+	if (ips_rd(sp, &v) && v) { ips_rd(v + 8, &l1); if (ips_rd(v, &sp) && sp) { unsigned up = 0;
-+		ips_rd(sp + 8, &l2);
-+		ips_cur.n56 = 0; ips_rd(sp + 56, &ips_cur.n56);		/* caller's [r1+56]: the gamma loop bound */
-+		if (ips_rd(sp, &up) && up) ips_rd(up + 8, &ips_cur.l3); } }
-+	for (i = 0; i < 24; i++) {
-+		if (!ipstat_chain[i].n) { ipstat_chain[i].a = lr; ipstat_chain[i].b = l1; ipstat_chain[i].c = l2; ipstat_chain[i].n = 1; return; }
-+		if (ipstat_chain[i].a == lr && ipstat_chain[i].b == l1 && ipstat_chain[i].c == l2) { ipstat_chain[i].n++; return; }
-+		if (ipstat_chain[i].n < ipstat_chain[low].n) low = i;
-+	}
-+	ipstat_chain[low].a = lr; ipstat_chain[low].b = l1; ipstat_chain[low].c = l2; ipstat_chain[low].n = 1;
-+}
-+
-+/* repeated user page faults: same eip + same address back to back */
-+static struct { unsigned eip, cr2, err, n; char name[12]; } ipstat_rf[16];
-+static unsigned ips_last_eip, ips_last_cr2;
-+void cheetah_fault(unsigned eip, unsigned cr2, unsigned err)
-+{
-+	int i, low = 0;
-+	if (eip != ips_last_eip || cr2 != ips_last_cr2) { ips_last_eip = eip; ips_last_cr2 = cr2; return; }
-+	for (i = 0; i < 16; i++) {
-+		if (!ipstat_rf[i].n) break;
-+		if (ipstat_rf[i].eip == eip && ipstat_rf[i].cr2 == cr2) { ipstat_rf[i].n++; ipstat_rf[i].err = err; return; }
-+		if (ipstat_rf[i].n < ipstat_rf[low].n) low = i;
-+	}
-+	if (i == 16) i = low;
-+	ipstat_rf[i].eip = eip; ipstat_rf[i].cr2 = cr2; ipstat_rf[i].err = err; ipstat_rf[i].n = 1;
-+	ips_name(ipstat_rf[i].name, cheetah_current_proc_name());
-+}
-+/* exact WindowServer eips */
-+static struct { unsigned eip, n; struct ips_ctx c; } ipstat_wse[32];
-+static void ips_wse(unsigned eip)
-+{
-+	int i, low = 0;
-+	for (i = 0; i < 32; i++) {
-+		if (!ipstat_wse[i].n) { ipstat_wse[i].eip = eip; ipstat_wse[i].n = 1; ipstat_wse[i].c = ips_cur; return; }
-+		if (ipstat_wse[i].eip == eip) { ipstat_wse[i].n++; ipstat_wse[i].c = ips_cur; return; }
-+		if (ipstat_wse[i].n < ipstat_wse[low].n) low = i;
-+	}
-+	ipstat_wse[low].eip = eip; ipstat_wse[low].n = 1; ipstat_wse[low].c = ips_cur;
-+}
-+/* SSE exceptions (#XM): where, with what MXCSR */
-+static struct { unsigned eip, mx, n; char name[12]; } ipstat_xm[8];
-+void cheetah_xm(unsigned eip, unsigned mx)
-+{
-+	int i;
-+	for (i = 0; i < 8; i++) {
-+		if (!ipstat_xm[i].n) { ipstat_xm[i].eip = eip; ipstat_xm[i].mx = mx; ipstat_xm[i].n = 1; ips_name(ipstat_xm[i].name, cheetah_current_proc_name()); return; }
-+		if (ipstat_xm[i].eip == eip) { ipstat_xm[i].n++; ipstat_xm[i].mx = mx; return; }
-+	}
-+}
-+
-+/* user page-fault cost (TSC cycles) */
-+static unsigned long long ips_ft_sum, ips_ft_max; static unsigned ips_ft_n, ips_ft_slow;
-+void cheetah_fault_time(unsigned long long c)
-+{
-+	ips_ft_sum += c; ips_ft_n++;
-+	if (c > ips_ft_max) ips_ft_max = c;
-+	if (c > 2000000ULL) ips_ft_slow++;		/* ~1 ms at 2 GHz */
-+}
-+#include <mach/vm_statistics.h>
-+extern vm_statistics_data_t vm_stat[];
-+extern int vm_page_free_count, vm_page_active_count, vm_page_inactive_count, vm_page_wire_count;
-+extern vm_offset_t avail_start, avail_end;
-+
-+/* console tail: every character that reaches the console (kernel printf and user writes) */
-+static char ipstat_con[8192]; static unsigned ipstat_conpos;
-+static char ips_line[160]; static unsigned ips_linelen;
-+void cheetah_con(char c)	/* line-buffered; drops the window server's "Number of on-screen windows" chatter */
-+{
-+	unsigned i;
-+	if (ips_linelen < sizeof ips_line) ips_line[ips_linelen++] = c;
-+	if (c != '\n' && ips_linelen < sizeof ips_line) return;
-+	if (!(ips_linelen > 20 && ips_line[0] == 'N' && ips_line[1] == 'u' && ips_line[7] == 'o' && ips_line[10] == 'o'))
-+		for (i = 0; i < ips_linelen; i++) ipstat_con[ipstat_conpos++ & 8191] = ips_line[i];
-+	ips_linelen = 0;
-+}
-+void cheetah_stats_panic(void);
-+void cheetah_watchdog_panic(void);
-+/* the frame pointer the clock interrupted, or 0: code without frames has anything at all in %ebp, and following that at start-up stopped the
-+ * MacBook (Dec 22). Good only within the kernel stack the interrupt's registers are on, above them, and only once there are programs. */
-+static unsigned
-+ips_bp(unsigned regs)
-+{
-+	unsigned *f = (unsigned *) __builtin_frame_address(0); int k; thread_t th = current_thread(); unsigned st = th ? (unsigned) th->kernel_stack : 0;
-+	if (!st || regs < st || regs >= st + KERNEL_STACK_SIZE) return 0;
-+	for (k = 0; k < 6; k++) {			/* out of our own frames (interrupt stack) onto the thread's */
-+		unsigned n = f[0];
-+		if (n > regs && n < st + KERNEL_STACK_SIZE - 8 && !(n & 3)) return n;
-+		if (n <= (unsigned) f || n - (unsigned) f > 0x1000) return 0;
-+		f = (unsigned *) n;
-+	}
-+	return 0;
-+}
-+static int iptick_user; static unsigned iptick_pc, iptick_bp;	/* what the clock interrupted */
++unsigned cheetah_ticks;					/* clock ticks since the start, 100 a second */
++static int iptick_user; static unsigned iptick_pc;	/* what the clock interrupted */
 +/* Turbo (Dec 22). Mac firmware leaves the processor at its nominal speed (a 2.4 GHz i5-2435M: ratio 24 of a possible 30) and nothing in this
 + * kernel ever asked for more. Core i processors, 2008 on: MSR 0xCE nominal ratio, 0x1AD highest ratio with one core at work, 0x199 the wish;
 + * the processor itself stays within its power and heat limits. Boot-arg noturbo=1: left alone. */
@@ -30516,212 +30188,22 @@ index 3112146..17ade26 100644
 +	__asm__ volatile("wrmsr" : : "c" (0x199), "a" (lo), "d" (hi));
 +	printf("CPU speed: turbo on: ratio %u asked for (nominal %u, was at %u)\n", top, base, (was >> 8) & 0xff);
 +}
-+unsigned cheetah_stats_beat;		/* ipstat_ticks when the USB stats writer last made progress */
-+int cheetah_stats_stage;		/* where the stats writer is: 1 sleep 2 text 3 lock 4 write 5 done */
-+const char *volatile cheetah_usb_what;	/* what holds the USB controller lock (0: free) */
-+unsigned cheetah_usb_since;		/* ipstat_ticks when it took it */
-+extern boolean_t PE_parse_boot_arg(char *, void *);
++/* every clock tick, before the clock's own handler, which is called without the registers: was a program running, or the kernel? */
 +void
-+cheetah_sample(struct i386_interrupt_state *regs)
++cheetah_tick(struct i386_interrupt_state *regs)
 +{
-+	unsigned f = (unsigned) regs, pc = 0, key, i;
-+	int user = 0, framed = 0;
-+	char nm[12];
-+	static int autoset; static unsigned autoat;
-+	iptick_user = 0; iptick_pc = iptick_bp = 0;
-+	if (!autoset) { unsigned v = 0; autoset = 1; if (PE_parse_boot_arg("stats", &v)) autoat = v * 100; }
-+	ipstat_ticks++;
-+	if (ipstat_ticks == 2000) cheetah_turbo();
-+	if (autoat && ipstat_ticks == autoat) cheetah_stats_panic();
-+	{	/* watchdog: the stats writer (USB) went quiet for 100 s -> show everything on screen */
-+		static int fired;
-+		if (!fired && cheetah_stats_beat && ipstat_ticks - cheetah_stats_beat > 10000) {
-+			fired = 1;
-+			cheetah_watchdog_panic();
-+		}
-+	}
-+	if (current_thread() == current_processor()->idle_thread) { ipstat_idle++; return; }
++	unsigned f = (unsigned) regs;
++	iptick_user = 0; iptick_pc = 0;
++	if (++cheetah_ticks == 2000) cheetah_turbo();
++	if (current_thread() == current_processor()->idle_thread) return;
 +	if (f > 0x1000 && f < 0x40000000 && !(f & 3)) {		/* the interrupted frame, when it looks like one */
 +		unsigned cs = regs->cs & 0xffff;
-+		if (cs == 0x08 || cs == 0x17) { framed = 1; iptick_user = user = (cs == 0x17); iptick_pc = pc = (unsigned) regs->eip; if (cs == 0x08) iptick_bp = ips_bp((unsigned) regs); }
-+	}
-+	ips_name(nm, cheetah_current_proc_name());	/* the process on the CPU (kernel_task for kernel threads) */
-+	if (user && nm[0] == 'W' && nm[1] == 'i') {
-+		ips_chain(((unsigned *) regs)[8]);		/* user esp, pushed on the privilege change */
-+		ips_wse(pc);
-+	}
-+	if (user) ipstat_user++; else ipstat_kern++;
-+	{
-+		int low = 0;
-+		for (i = 0; i < 24; i++) {
-+			if (!ipstat_proc[i].n) { ips_name(ipstat_proc[i].name, nm); ipstat_proc[i].n = 1; break; }
-+			if (ips_eq(ipstat_proc[i].name, nm)) { ipstat_proc[i].n++; break; }
-+			if (ipstat_proc[i].n < ipstat_proc[low].n) low = i;
-+		}
-+		if (i == 24) { ips_name(ipstat_proc[low].name, nm); ipstat_proc[low].n = 1; }
-+	}
-+	if (!framed) return;
-+	if (!user) ips_name(nm, "kernel");
-+	key = pc & ~0x3fu;
-+	for (i = 0; i < 16; i++) {
-+		unsigned h = ((key >> 6) * 2654435761u + i) % IPS_NPC;
-+		if (ipstat_pc[h].n == 0) { ipstat_pc[h].pc = key; ipstat_pc[h].n = 1; ips_name(ipstat_pc[h].name, nm); return; }
-+		if (ipstat_pc[h].pc == key && ips_eq(ipstat_pc[h].name, nm)) { ipstat_pc[h].n++; return; }
++		if (cs == 0x08 || cs == 0x17) { iptick_user = (cs == 0x17); iptick_pc = (unsigned) regs->eip; }
 +	}
 +}
 +
-+/* Cheetah: every user process and what each of its threads is doing (to find boot hangs) */
-+#include <kern/processor.h>
-+#include <kern/task.h>
-+#include <kern/thread.h>
-+#include <kern/thread_act.h>
++/* kern.cheetah_procs: every program and what each of its threads is doing */
 +extern int cheetah_bsdinfo_desc(void *bi, char *b, int max);
-+/* where the processor is at every clock tick (Dec 22): the last 40 seconds, {program, address, in the program or in the kernel for it}; sysctl {1, 70} */
-+static struct ipprof { void *who; unsigned pc, from[4]; } ipprof[4096];	/* from[0] 1: in the program; otherwise who called, and who called that */ static unsigned ipprof_n;
-+static void
-+cheetah_prof(int user, unsigned pc)
-+{
-+	struct ipprof *e = &ipprof[ipprof_n++ & 4095]; thread_act_t act = current_act();
-+	e->who = act && act->task ? act->task->bsd_info : 0; e->pc = pc; e->from[0] = user; e->from[1] = e->from[2] = e->from[3] = 0;
-+	if (!user && pc && iptick_bp) { unsigned *f = (unsigned *) iptick_bp, sp = (unsigned) current_thread()->kernel_stack, k; for (k = 0; k < 4 && (unsigned) f >= sp && (unsigned) f < sp + KERNEL_STACK_SIZE - 8 && !((unsigned) f & 3); k++) { e->from[k] = f[1]; if (f[0] <= (unsigned) f) break; f = (unsigned *) f[0]; } }
-+}
-+void *cheetah_prof_data(unsigned *n) { *n = ipprof_n; return ipprof; }
-+
-+/*
-+ * Cheetah (Dec 23): why does the Mac stand still for a moment?
-+ *  - cheetah_stall_tick(): the clock interrupt came 40 ms or more late. It is served the instant interrupts are switched on again, so the
-+ *    interrupted function and its callers are the ones that kept them off. "read" says who asked for the time meanwhile.
-+ *  - cheetah_wait_tick(): the clock runs, but the USB poll thread (pointer, keyboard) has not had its turn for 50 ms: who has the processor.
-+ * The poll thread writes both to the log (cheetah_stall_text).
-+ */
-+#define STN	16
-+static struct ipstall { unsigned ms, at, pc, from[7], read[6]; char name[12]; int user; } stq[STN];
-+static unsigned st_in, st_out, st_read[6], st_count, st_total;
-+static struct { char name[12]; unsigned n, pc, from[4]; int user; } swq[6];
-+static unsigned sw_n, sw_idle;
-+unsigned	cheetah_poll_beat;		/* ipstat_ticks at the poll thread's last turn; 0: not running */
-+
-+static unsigned
-+st_chain(unsigned bp, unsigned *o, unsigned max)
-+{
-+	unsigned *f = (unsigned *) bp, sp = (unsigned) current_thread()->kernel_stack, k;
-+	for (k = 0; k < max && (unsigned) f >= sp && (unsigned) f < sp + KERNEL_STACK_SIZE - 8 && !((unsigned) f & 3); k++) {
-+		o[k] = f[1];
-+		if (f[0] <= (unsigned) f) { k++; break; }
-+		f = (unsigned *) f[0];
-+	}
-+	return k;
-+}
-+void
-+cheetah_stall_read(void)			/* the clock is read 64 ticks after the last one: by whom */
-+{
-+	unsigned bp;
-+	if (st_read[0]) return;
-+	__asm__ volatile("movl %%ebp, %0" : "=r" (bp));
-+	st_chain(bp, st_read, 6);
-+}
-+void
-+cheetah_stall_tick(unsigned ms)
-+{
-+	struct ipstall *e = &stq[st_in % STN]; unsigned k;
-+	st_count++; st_total += ms;
-+	if (st_in - st_out >= STN) { st_read[0] = 0; return; }
-+	bzero((char *) e, sizeof *e);
-+	e->ms = ms; e->at = ipstat_ticks; e->pc = iptick_pc; e->user = iptick_user;
-+	ips_name(e->name, current_thread() == current_processor()->idle_thread ? "idle" : cheetah_current_proc_name());
-+	if (!iptick_user && iptick_bp) st_chain(iptick_bp, e->from, 7);
-+	for (k = 0; k < 6; k++) { e->read[k] = st_read[k]; st_read[k] = 0; }
-+	st_in++;
-+}
-+static void
-+cheetah_wait_tick(void)				/* every tick, after the sampler */
-+{
-+	unsigned i, low = 0; char nm[12];
-+	if (!cheetah_poll_beat || ipstat_ticks - cheetah_poll_beat < 5) return;
-+	if (current_thread() == current_processor()->idle_thread) { sw_idle++; return; }
-+	ips_name(nm, cheetah_current_proc_name());
-+	for (i = 0; i < 6; i++) {
-+		if (!swq[i].n) { ips_name(swq[i].name, nm); swq[i].user = iptick_user; low = i; break; }
-+		if (swq[i].user == iptick_user && ips_eq(swq[i].name, nm)) { low = i; break; }
-+	}
-+	if (i == 6) return;
-+	sw_n++; swq[low].n++; swq[low].pc = iptick_pc;
-+	for (i = 0; i < 4; i++) swq[low].from[i] = 0;
-+	if (!iptick_user && iptick_bp) st_chain(iptick_bp, swq[low].from, 4);
-+}
-+/* one line for the log, or 0; gap: the poll thread's own pause that just ended, in ms (0: none) */
-+int
-+cheetah_stall_text(char *b, unsigned gap)
-+{
-+	int l = 0; unsigned i, k;
-+	if (st_out != st_in) {
-+		struct ipstall *e = &stq[st_out % STN];
-+		l = sprintf(b, "[stall] interrupts were off for %u ms (tick %u, %s%s): %x", e->ms, e->at, e->name, e->user ? ", in the program" : "", e->pc);
-+		for (k = 0; k < 7 && e->from[k]; k++) l += sprintf(b + l, " < %x", e->from[k]);
-+		if (e->read[0]) { l += sprintf(b + l, "; clock read by"); for (k = 0; k < 6 && e->read[k]; k++) l += sprintf(b + l, " %x", e->read[k]); }
-+		l += sprintf(b + l, "; %u so far, %u ms\n", st_count, st_total);
-+		st_out++;
-+		return l;
-+	}
-+	if (gap) {
-+		l = sprintf(b, "[stall] pointer waited %u ms: idle %u, busy %u ticks:", gap, sw_idle, sw_n);
-+		for (i = 0; i < 6 && swq[i].n; i++) {
-+			l += sprintf(b + l, " %s%s %u @%x", swq[i].name, swq[i].user ? "" : "(kernel)", swq[i].n, swq[i].pc);
-+			for (k = 0; k < 4 && swq[i].from[k]; k++) l += sprintf(b + l, "<%x", swq[i].from[k]);
-+		}
-+		l += sprintf(b + l, "\n");
-+	}
-+	bzero((char *) swq, sizeof swq); sw_n = sw_idle = 0;
-+	return l;
-+}
-+/* processor time of every thread (Dec 22): the time-stamp counter is read at each switch and the difference goes to the thread that ran */
-+static struct { thread_t t; unsigned long long c; unsigned n; } ipcyc[256];
-+static unsigned long long ipcyc_last; static int ipcyc_cur = -1;
-+void
-+cheetah_cyc(void *next)
-+{
-+	unsigned a, d, i = ((unsigned) next >> 5) & 255, k; unsigned long long now;
-+	__asm__ volatile("rdtsc" : "=a" (a), "=d" (d));
-+	now = ((unsigned long long) d << 32) | a;
-+	if (ipcyc_cur >= 0) ipcyc[ipcyc_cur].c += now - ipcyc_last;
-+	ipcyc_last = now;
-+	for (k = 0; k < 256 && ipcyc[i].t != (thread_t) next && ipcyc[i].t; k++) i = (i + 1) & 255;
-+	if (k == 256) { ipcyc_cur = -1; return; }
-+	ipcyc[i].t = (thread_t) next; ipcyc[i].n++; ipcyc_cur = i;
-+}
-+static int
-+cheetah_cyc_text(char *b, int max)	/* kernel threads: "cyc thread megacycles runs  who (return addresses, the outermost last)" */
-+{
-+	int l = 0, i, k, m; unsigned ra[24];
-+	for (i = 0; i < 256 && l < max - 160; i++) {
-+		thread_t th = ipcyc[i].t; unsigned *fp; vm_offset_t st; int alive = 0; thread_act_t act;
-+		if (!th || (ipcyc[i].c >> 20) < 20) continue;
-+		queue_iterate(&kernel_task->thr_acts, act, thread_act_t, thr_acts) if (act->thread == th) alive = 1;
-+		if (!alive) continue;
-+		l += sprintf(b + l, "cyc %x %u %u ", (unsigned) th, (unsigned)(ipcyc[i].c >> 20), ipcyc[i].n);
-+		m = 0; st = th->kernel_stack;
-+		if (st && !(th->state & TH_RUN)) {
-+			fp = (unsigned *) STACK_IKS(st)->k_ebp;
-+			while (m < 24 && (vm_offset_t) fp >= st && (vm_offset_t) fp < st + KERNEL_STACK_SIZE - 8) { ra[m++] = fp[1]; if (fp[0] <= (unsigned) fp) break; fp = (unsigned *) fp[0]; }
-+		}
-+		for (k = m > 5 ? m - 5 : 0; k < m; k++) l += sprintf(b + l, " %x", ra[k]);
-+		l += sprintf(b + l, "\n");
-+	}
-+	{	/* "proc ADDRESS megacycles  pid name": every program */
-+		task_t task; thread_act_t a2; processor_set_t ps = &default_pset; unsigned long long c;
-+		queue_iterate(&ps->tasks, task, task_t, pset_tasks) {
-+			if (l > max - 160) break;
-+			if (!task->bsd_info) continue;
-+			c = 0;
-+			queue_iterate(&task->thr_acts, a2, thread_act_t, thr_acts)
-+				if (a2->thread) for (i = ((unsigned) a2->thread >> 5) & 255, k = 0; k < 256 && ipcyc[i].t; i = (i + 1) & 255, k++) if (ipcyc[i].t == a2->thread) { c += ipcyc[i].c; break; }
-+			l += sprintf(b + l, "proc %x %u ", (unsigned) task->bsd_info, (unsigned)(c >> 20));
-+			l += cheetah_bsdinfo_desc(task->bsd_info, b + l, max - l);
-+			l += sprintf(b + l, "\n");
-+		}
-+	}
-+	return l;
-+}
 +int
 +cheetah_threads_text(char *b, int max)
 +{
@@ -30746,145 +30228,13 @@ index 3112146..17ade26 100644
 +		}
 +		l += sprintf(b + l, "\n");
 +	}
-+	l += cheetah_cyc_text(b + l, max - l);
 +	return l;
-+}
-+
-+/* Cheetah boot timeline: uptime (ticks) of the first 400 program launches */
-+static struct { unsigned t; char name[12]; } ipexec[400];
-+static unsigned ipexec_n;
-+void
-+cheetah_exec_note(const char *name)
-+{
-+	unsigned i = ipexec_n;
-+	if (i >= 400) return;
-+	ipexec_n = i + 1;
-+	ipexec[i].t = ipstat_ticks;
-+	ips_name(ipexec[i].name, name);
-+}
-+int
-+cheetah_exec_text(char *b, int max)
-+{
-+	int l = 0; unsigned i;
-+	l += sprintf(b + l, "exec timeline (s):");
-+	for (i = 0; i < ipexec_n && l < max - 40; i++)
-+		l += sprintf(b + l, "%s%u.%u %s", (i % 8) ? " | " : "\n  ", ipexec[i].t / 100, (ipexec[i].t / 10) % 10, ipexec[i].name);
-+	l += sprintf(b + l, "\n");
-+	return l;
-+}
-+
-+/* the stats as text (non-destructive: the top-N selections work on copies) */
-+int
-+cheetah_stats_text(char *b, int max)
-+{
-+	int l = 0, i, j, k;
-+	static struct { unsigned a, b, c, n; } chain[24];
-+	static struct { unsigned eip, n; struct ips_ctx c; } wse[32];
-+	static struct { unsigned eip, cr2, err, n; char name[12]; } rf[16];
-+	static struct { unsigned pc, n; char name[12]; } pcs[IPS_NPC];
-+	bcopy((char *) ipstat_chain, (char *) chain, sizeof chain);
-+	bcopy((char *) ipstat_wse, (char *) wse, sizeof wse);
-+	bcopy((char *) ipstat_rf, (char *) rf, sizeof rf);
-+	bcopy((char *) ipstat_pc, (char *) pcs, sizeof pcs);
-+	unsigned t = ipstat_ticks ? ipstat_ticks : 1;
-+	l += sprintf(b + l, "ticks %u: idle %u%% kernel-mode %u%% user-mode %u%%\n", ipstat_ticks,
-+	    ipstat_idle * 100 / t, ipstat_kern * 100 / t, ipstat_user * 100 / t);
-+	l += sprintf(b + l, "mem: avail %x-%x free %d active %d inactive %d wired %d (pages)\n",
-+	    (unsigned) avail_start, (unsigned) avail_end, vm_page_free_count, vm_page_active_count, vm_page_inactive_count, vm_page_wire_count);
-+	{
-+		extern vm_offset_t cheetah_himem_base, cheetah_himem_end;
-+		extern int cheetah_lowpool_misses;
-+		if (cheetah_himem_end)
-+			l += sprintf(b + l, "himem: %x-%x (%u MB), page-table pool misses %d\n", (unsigned) cheetah_himem_base,
-+			    (unsigned) cheetah_himem_end, (unsigned) (cheetah_himem_end - cheetah_himem_base) >> 20, cheetah_lowpool_misses);
-+	}
-+	l += sprintf(b + l, "vm: faults %d zerofill %d pageins %d pageouts %d cow %d react %d\n",
-+	    vm_stat[0].faults, vm_stat[0].zero_fill_count, vm_stat[0].pageins, vm_stat[0].pageouts, vm_stat[0].cow_faults, vm_stat[0].reactivations);
-+	l += sprintf(b + l, "user fault time: n %u avg %u Kcyc max %u Kcyc slow(>2M) %u total %u Mcyc\n", ips_ft_n,
-+	    ips_ft_n ? (unsigned) (ips_ft_sum / ips_ft_n / 1000) : 0, (unsigned) (ips_ft_max / 1000), ips_ft_slow, (unsigned) (ips_ft_sum / 1000000));
-+	l += sprintf(b + l, "user traps:");
-+	for (i = 0; i < 32; i++) if (ipstat_trap[i]) l += sprintf(b + l, " %d:%u", i, ipstat_trap[i]);
-+	l += sprintf(b + l, "\nkernel traps:");
-+	for (i = 0; i < 32; i++) if (ipstat_ktrap[i]) l += sprintf(b + l, " %d:%u", i, ipstat_ktrap[i]);
-+	l += sprintf(b + l, "\ninterrupts:");
-+	for (i = 0; i < 32; i++) if (ipstat_intr[i]) l += sprintf(b + l, " %d:%u", i, ipstat_intr[i]);
-+	l += sprintf(b + l, "\nprocesses:");
-+	for (i = 0; i < 24 && ipstat_proc[i].n; i++) if (ipstat_proc[i].n > 20) l += sprintf(b + l, " %s:%u", ipstat_proc[i].name, ipstat_proc[i].n);
-+	l += sprintf(b + l, "\nWindowServer guest lr / caller / caller's caller:\n");
-+	for (k = 0; k < 6; k++) {
-+		int best = -1;
-+		for (j = 0; j < 24; j++)
-+			if (chain[j].n && (best < 0 || chain[j].n > chain[best].n)) best = j;
-+		if (best < 0) break;
-+		l += sprintf(b + l, "  %08x %08x %08x  %u\n", chain[best].a, chain[best].b, chain[best].c, chain[best].n);
-+		chain[best].n = 0;
-+	}
-+	l += sprintf(b + l, "WS exact eips (eip n | esp lr ret r1 r3 | native stack):\n");
-+	for (k = 0; k < 8; k++) {
-+		int best = -1;
-+		for (j = 0; j < 32; j++) if (wse[j].n && (best < 0 || wse[j].n > wse[best].n)) best = j;
-+		if (best < 0) break;
-+		l += sprintf(b + l, " %08x %u | %08x %08x %08x %08x %08x | r25 %u r29 %x n56 %u l3 %08x |", wse[best].eip, wse[best].n,
-+		    wse[best].c.esp, wse[best].c.lr, wse[best].c.ret, wse[best].c.r1, wse[best].c.r3,
-+		    wse[best].c.r25, wse[best].c.r29, wse[best].c.n56, wse[best].c.l3);
-+		for (i = 0; i < 8; i++) l += sprintf(b + l, " %08x", wse[best].c.stk[i]);
-+		l += sprintf(b + l, "\n");
-+		wse[best].n = 0;
-+	}
-+	l += sprintf(b + l, "SSE exceptions (eip mxcsr proc n):");
-+	for (i = 0; i < 8 && ipstat_xm[i].n; i++) l += sprintf(b + l, " %08x %x %s %u;", ipstat_xm[i].eip, ipstat_xm[i].mx, ipstat_xm[i].name, ipstat_xm[i].n);
-+	l += sprintf(b + l, "\nrepeated faults (eip addr err proc count):\n");
-+	for (k = 0; k < 5; k++) {
-+		int best = -1;
-+		for (j = 0; j < 16; j++) if (rf[j].n && (best < 0 || rf[j].n > rf[best].n)) best = j;
-+		if (best < 0) break;
-+		l += sprintf(b + l, "  %08x %08x %x %s %u\n", rf[best].eip, rf[best].cr2, rf[best].err, rf[best].name, rf[best].n);
-+		rf[best].n = 0;
-+	}
-+	l += sprintf(b + l, "top pcs:\n");
-+	for (k = 0; k < 12; k++) {			/* selection: 12 busiest 64-byte buckets */
-+		int best = -1;
-+		for (j = 0; j < IPS_NPC; j++)
-+			if (pcs[j].n && (best < 0 || pcs[j].n > pcs[best].n)) best = j;
-+		if (best < 0) break;
-+		l += sprintf(b + l, "  %08x %-11s %u\n", pcs[best].pc, pcs[best].name, pcs[best].n);
-+		pcs[best].n = 0;
-+	}
-+	if (max > l + 200) {			/* console tail (only when there is room: the dump, not the panic) */
-+		unsigned n = ipstat_conpos < 8192 ? ipstat_conpos : 8192, room = (unsigned) (max - l - 64), st;
-+		if (n > room) n = room;
-+		st = ipstat_conpos - n;
-+		l += sprintf(b + l, "---- console tail ----\n");
-+		for (i = 0; i < (int) n; i++) { char c = ipstat_con[(st + i) & 8191]; b[l++] = c ? c : '.'; }
-+		b[l] = 0;
-+	}
-+	return l;
-+}
-+
-+void
-+cheetah_watchdog_panic(void)
-+{
-+	static char b[7000];
-+	int l = sprintf(b, "WATCHDOG: USB stats writer stuck for %u s at stage %d; USB lock: %s (%u s)\n",
-+	    (ipstat_ticks - cheetah_stats_beat) / 100, cheetah_stats_stage,
-+	    cheetah_usb_what ? cheetah_usb_what : "free",
-+	    cheetah_usb_what ? (ipstat_ticks - cheetah_usb_since) / 100 : 0);
-+	cheetah_stats_text(b + l, 4500);	/* stats + the last part of the console */
-+	panic("%s", b);
-+}
-+
-+void
-+cheetah_stats_panic(void)
-+{
-+	static char b[5000];
-+	cheetah_stats_text(b, 0);		/* max 0: no console tail on screen */
-+	panic("F12 stats\n%s", b);
 +}
 +
  void
  hardclock(struct i386_interrupt_state	*regs) /* saved registers */
  {
-@@ -145,8 +677,15 @@ hardclock(struct i386_interrupt_state	*regs) /* saved registers */
+@@ -145,8 +222,15 @@ hardclock(struct i386_interrupt_state	*regs) /* saved registers */
  	register unsigned pc;
  	register boolean_t usermode;
  
@@ -30900,7 +30250,7 @@ index 3112146..17ade26 100644
  
  #ifdef	PARANOID_KDB
  	if (paranoid_cpu == mycpu &&
-@@ -234,8 +773,7 @@ hardclock(struct i386_interrupt_state	*regs) /* saved registers */
+@@ -234,8 +318,7 @@ hardclock(struct i386_interrupt_state	*regs) /* saved registers */
  		 * integrated kernel.
  		 */
  #endif
@@ -30910,16 +30260,7 @@ index 3112146..17ade26 100644
  #if 0
  	} else {
  		usermode = FALSE;
-@@ -257,6 +795,8 @@ hardclock(struct i386_interrupt_state	*regs) /* saved registers */
- #endif	/* MACH_KPROF */
- 
- 	hertz_tick(usermode, pc);
-+	cheetah_prof(usermode, pc);
-+	cheetah_wait_tick();
- 
- #if	NCPUS >1 
- 	/*
-@@ -294,3 +834,103 @@ delayed_clock(void)
+@@ -294,3 +377,103 @@ delayed_clock(void)
  	mp_enable_preemption();
  }
  #endif	/* MACH_KPROF */
@@ -31782,15 +31123,13 @@ index 3cd758a..6760d05 100644
  	vm_map_version_t	version;	/* Map version for
  						   verification */
 diff --git a/osfmk/i386/rtclock.c b/osfmk/i386/rtclock.c
-index f7cd98e..494f161 100644
+index f7cd98e..14b85e6 100644
 --- a/osfmk/i386/rtclock.c
 +++ b/osfmk/i386/rtclock.c
-@@ -343,6 +343,189 @@ sysclk_init(void)
- }
+@@ -344,6 +344,187 @@ sysclk_init(void)
  
  static volatile unsigned int     last_ival = 0;
-+extern void	cheetah_stall_read(void), cheetah_stall_tick(unsigned int);	/* hardclock.c: who keeps the clock waiting */
-+
+ 
 +/*
 + * Cheetah x86 (Dec 22): the time between two ticks comes from the processor's own time-stamp counter. Reading the 8254 takes six slow port
 + * accesses with interrupts off, about 8 microseconds; Internet Explorer asks for the time some 40000 times a second and spent half its time
@@ -31934,7 +31273,6 @@ index f7cd98e..494f161 100644
 +		if (now > (unsigned long long)tsc_cpt * 64 || now > 0xffffffffULL) {	/* up to 0.95 s: the callers carry one second at most */
 +			ns = now > (unsigned long long)tsc_cpt * 95 ? rtclock.intr_nsec * 95
 +			    : tsc_muldiv((unsigned int)(now >> 4), rtclock.intr_nsec, tsc_cpt >> 4);
-+			cheetah_stall_read();
 +		}
 +		else
 +			ns = tsc_muldiv((unsigned int)now, rtclock.intr_nsec, tsc_cpt);
@@ -31972,10 +31310,11 @@ index f7cd98e..494f161 100644
 +	UNLOCK_RTC(s);
 +	return (ok);
 +}
- 
++
  /*
   * Get the clock device time. This routine is responsible
-@@ -354,7 +537,6 @@ sysclk_gettime(
+  * for converting the device's machine dependent time value
+@@ -354,7 +535,6 @@ sysclk_gettime(
  	mach_timespec_t	*cur_time)	/* OUT */
  {
          mach_timespec_t	itime = {0, 0};
@@ -31983,7 +31322,7 @@ index f7cd98e..494f161 100644
  	int		s;
  
  	if (!RtcTime) {
-@@ -370,21 +552,7 @@ sysclk_gettime(
+@@ -370,21 +550,7 @@ sysclk_gettime(
  	 * done in assembler for a bit more speed).
  	 */
  	LOCK_RTC(s);
@@ -32006,7 +31345,7 @@ index f7cd98e..494f161 100644
  	cur_time->tv_sec = rtclock.time.tv_sec;
  	cur_time->tv_nsec = rtclock.time.tv_nsec;
  	UNLOCK_RTC(s);
-@@ -397,7 +565,6 @@ sysclk_gettime_internal(
+@@ -397,7 +563,6 @@ sysclk_gettime_internal(
  	mach_timespec_t	*cur_time)	/* OUT */
  {
          mach_timespec_t	itime = {0, 0};
@@ -32014,7 +31353,7 @@ index f7cd98e..494f161 100644
  
  	if (!RtcTime) {
  		/* Uninitialized */
-@@ -411,21 +578,7 @@ sysclk_gettime_internal(
+@@ -411,21 +576,7 @@ sysclk_gettime_internal(
  	 * time since the last interrupt. (This could be
  	 * done in assembler for a bit more speed).
  	 */
@@ -32037,7 +31376,7 @@ index f7cd98e..494f161 100644
  	cur_time->tv_sec = rtclock.time.tv_sec;
  	cur_time->tv_nsec = rtclock.time.tv_nsec;
  	ADD_MACH_TIMESPEC(cur_time, ((mach_timespec_t *)&itime));
-@@ -443,7 +596,6 @@ sysclk_gettime_interrupts_disabled(
+@@ -443,7 +594,6 @@ sysclk_gettime_interrupts_disabled(
  	mach_timespec_t	*cur_time)	/* OUT */
  {
  	mach_timespec_t	itime = {0, 0};
@@ -32045,7 +31384,7 @@ index f7cd98e..494f161 100644
  
  	if (!RtcTime) {
  		/* Uninitialized */
-@@ -458,18 +610,7 @@ sysclk_gettime_interrupts_disabled(
+@@ -458,18 +608,7 @@ sysclk_gettime_interrupts_disabled(
  	 * Copy the current time knowing that we cant be interrupted
  	 * between the two longwords and so dont need to use MTS_TO_TS
  	 */
@@ -32065,7 +31404,7 @@ index f7cd98e..494f161 100644
  	cur_time->tv_sec = rtclock.time.tv_sec;
  	cur_time->tv_nsec = rtclock.time.tv_nsec;
  	ADD_MACH_TIMESPEC(cur_time, ((mach_timespec_t *)&itime));
-@@ -481,33 +622,7 @@ static
+@@ -481,33 +620,7 @@ static
  natural_t
  get_uptime_ticks(void)
  {
@@ -32100,21 +31439,15 @@ index f7cd98e..494f161 100644
  }
  
  /*
-@@ -852,25 +967,43 @@ rtclock_intr(void)
+@@ -852,6 +965,7 @@ rtclock_intr(void)
  	AbsoluteTime	abstime;
  	mach_timespec_t	clock_time;
  	int				i;
 +	unsigned int	ticks;
  	spl_t			s;
  
-+	{	/* Cheetah: test watchdog (kern/debug.c) */
-+		extern unsigned int cheetah_watch_ticks;
-+		if (cheetah_watch_ticks && --cheetah_watch_ticks == 0)
-+			panic("test watchdog: no sign of life");
-+	}
  	/*
- 	 * Update clock time. Do the update so that the macro
- 	 * MTS_TO_TS() for reading the mapped time works (e.g.
+@@ -860,17 +974,22 @@ rtclock_intr(void)
  	 * update in order: mtv_csec, mtv_time.tv_nsec, mtv_time.tv_sec).
  	 */	 
  	LOCK_RTC(s);
@@ -32124,13 +31457,7 @@ index f7cd98e..494f161 100644
 -	else {
 -	    rtclock.time.tv_nsec = i - NSEC_PER_SEC;
 -	    rtclock.time.tv_sec++;
-+	if (tsc_cpt) {
-+		unsigned long long	now;
-+
-+		RDTSC(now);
-+		if (now > tsc_tick && now - tsc_tick > (unsigned long long)tsc_cpt * 4)
-+			cheetah_stall_tick((unsigned int)((now - tsc_tick) >> 10) / (tsc_cpt >> 10) * 10);
- 	}
+-	}
 -	/* note time now up to date */
 -	last_ival = 0;
 +	ticks = tsc_at_tick();
@@ -32153,7 +31480,7 @@ index f7cd98e..494f161 100644
  	abstime = rtclock.abstime;
  	if (rtclock.timer_is_set &&
  			CMP_ABSOLUTETIME(&rtclock.timer_deadline, &abstime) <= 0) {
-@@ -920,7 +1053,12 @@ rtclock_intr(void)
+@@ -920,7 +1039,12 @@ rtclock_intr(void)
  	    }
  	    rtc_intr_count = rtc_intr_hertz;
  	}
@@ -32166,7 +31493,7 @@ index f7cd98e..494f161 100644
  	return (i);
  }
  
-@@ -1043,6 +1181,8 @@ calibrate_delay(void)
+@@ -1043,6 +1167,8 @@ calibrate_delay(void)
  		 * rolls over
  		 */
   		val = measure_delay(microdata);
@@ -32260,7 +31587,7 @@ index 66e5af0..16ef325 100644
  
  /*
 diff --git a/osfmk/i386/trap.c b/osfmk/i386/trap.c
-index cd7925e..8191c77 100644
+index cd7925e..1a1a7fb 100644
 --- a/osfmk/i386/trap.c
 +++ b/osfmk/i386/trap.c
 @@ -173,7 +173,7 @@ user_page_fault_continue(
@@ -32288,59 +31615,23 @@ index cd7925e..8191c77 100644
  	i386_exception(EXC_BAD_ACCESS, kr, regs->cr2);
  	/*NOTREACHED*/
  }
-@@ -254,6 +263,7 @@ kernel_trap(
- 	code = regs->err;
- 	thread = current_thread();
- 	thr_act = current_act();
-+	{ extern unsigned ipstat_ktrap[32]; ipstat_ktrap[type & 31]++; }
- 
- 	ETAP_DATA_LOAD(probe_data[0], regs->trapno);
- 	ETAP_DATA_LOAD(probe_data[1], MACH_PORT_NULL);
-@@ -497,6 +507,8 @@ user_trap(
- 	type = regs->trapno;
- 	code = 0;
- 	subcode = 0;
-+	{ extern unsigned ipstat_trap[32]; ipstat_trap[type & 31]++; }
-+	if (type == T_PAGE_FAULT) { extern void cheetah_fault(unsigned, unsigned, unsigned); cheetah_fault(regs->eip, regs->cr2, regs->err); }
- 
- 	switch (type) {
- 
-@@ -573,11 +585,16 @@ user_trap(
+@@ -573,11 +582,13 @@ user_trap(
  		if (kernel_act == FALSE) {
  			if (!(regs->err & T_PF_WRITE))
  				prot = VM_PROT_READ;
 -			(void) user_page_fault_continue(vm_fault(thr_act->map,
-+			{ extern void cheetah_fault_time(unsigned long long); unsigned lo0, hi0, lo1, hi1; kern_return_t fr;
-+			__asm__ volatile("rdtsc" : "=a"(lo0), "=d"(hi0));
++			{ kern_return_t fr;
 +			fr = vm_fault(thr_act->map,
  				trunc_page((vm_offset_t)subcode),
  				prot,
  				FALSE,
 -				THREAD_ABORTSAFE));
 +				THREAD_ABORTSAFE);
-+			__asm__ volatile("rdtsc" : "=a"(lo1), "=d"(hi1));
-+			cheetah_fault_time((((unsigned long long)hi1 << 32) | lo1) - (((unsigned long long)hi0 << 32) | lo0));
 +			(void) user_page_fault_continue(fr); }
  			/* NOTREACHED */
  		}
  		else {
-@@ -585,11 +602,15 @@ user_trap(
- 			  	map = kernel_map;
- 		    		subcode -= LINEAR_KERNEL_ADDRESS;
- 			}
-+			{ extern void cheetah_fault_time(unsigned long long); unsigned lo0, hi0, lo1, hi1;
-+			__asm__ volatile("rdtsc" : "=a"(lo0), "=d"(hi0));
- 			result = vm_fault(thr_act->map,
- 				trunc_page((vm_offset_t)subcode),
- 				prot,
- 				FALSE,
- 				(map == kernel_map) ? THREAD_UNINT : THREAD_ABORTSAFE);
-+			__asm__ volatile("rdtsc" : "=a"(lo1), "=d"(hi1));
-+			cheetah_fault_time((((unsigned long long)hi1 << 32) | lo1) - (((unsigned long long)hi0 << 32) | lo0)); }
- 			if ((result != KERN_SUCCESS) && (result != KERN_ABORTED)) {
- 				/*
- 				 * Must expand vm_fault by hand,
-@@ -608,6 +629,24 @@ user_trap(
+@@ -608,6 +619,23 @@ user_trap(
  		fpexterrflt();
  		return;
  
@@ -32350,7 +31641,6 @@ index cd7925e..8191c77 100644
 +	    {
 +		unsigned int mx;		/* mask everything, keep the program's rounding mode */
 +		__asm__ volatile("stmxcsr %0" : "=m" (mx));
-+		{ extern void cheetah_xm(unsigned, unsigned); cheetah_xm(regs->eip, mx); }
 +		mx = (mx & 0x6000) | 0x1f80;
 +		static int reported;
 +		if (!reported++) printf("SSE exception at pc %x: masked\n", regs->eip);
@@ -32365,7 +31655,7 @@ index cd7925e..8191c77 100644
  	    default:
  #if     MACH_KGDB
  		Debugger("Unanticipated user trap");
-@@ -619,7 +658,8 @@ user_trap(
+@@ -619,7 +647,8 @@ user_trap(
  #endif	/* MACH_KDB */
  		printf("user trap type %d, code = %x, pc = %x\n",
  		       type, regs->err, regs->eip);
@@ -32542,10 +31832,10 @@ index a6e8abc..5d7b5e7 100644
  
      r->protection = VM_PROT_ALL; r++; rp->nregions++;
 diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
-index b0e7f04..55538ab 100644
+index b0e7f04..77188c6 100644
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
-@@ -121,6 +121,25 @@ panic_init(void)
+@@ -121,6 +121,10 @@ panic_init(void)
  	panic_is_inited = 1;
  }
  
@@ -32553,33 +31843,10 @@ index b0e7f04..55538ab 100644
 +int cheetah_panic_len;
 +void cheetah_panic_putc(char c) { if (cheetah_panic_len < 255) cheetah_panic_buf[cheetah_panic_len++] = c; }
 +
-+/* Cheetah, for our own tests (off unless the test tool switches it on, airport command 0x42): a panic, or a freeze the clock
-+ * interrupt still sees, sends the end of the message log over the wired port and restarts the Mac instead of hanging. */
-+unsigned int cheetah_crash_mode, cheetah_watch_ticks;
-+static int cheetah_crashing;
-+static void cheetah_crash_out(void)
-+{
-+	extern void cheetah_crash_send(void);
-+	extern void halt_all_cpus(boolean_t);
-+	if (!cheetah_crash_mode)
-+		return;
-+	if (!cheetah_crashing++)
-+		cheetah_crash_send();
-+	halt_all_cpus(TRUE);
-+}
-+
  void
  panic(const char *str, ...)
  {
-@@ -152,6 +171,7 @@ restart:
- 	    } else {
- 			nestedpanic +=1;
- 			PANIC_UNLOCK();
-+			cheetah_crash_out();
- 			Debugger("double panic");
- 			mp_enable_preemption();
- 			splx(s);
-@@ -169,6 +189,29 @@ restart:
+@@ -169,6 +173,28 @@ restart:
  	va_start(listp, str);
  	_doprnt(str, &listp, cnputc, 0);
  	va_end(listp);
@@ -32603,7 +31870,6 @@ index b0e7f04..55538ab 100644
 +			fp = (unsigned int *)fp[0];
 +		}
 +		printf("\n");
-+		cheetah_crash_out();
 +	}
 +	va_end(listp);
  	printf("\n");
@@ -32815,26 +32081,10 @@ index d88ade2..52b91a7 100644
  			thread_unlock(thread);
  			splx(s);
 diff --git a/osfmk/kern/sched_prim.c b/osfmk/kern/sched_prim.c
-index e2da65a..9e2d1ef 100644
+index e2da65a..49654f5 100644
 --- a/osfmk/kern/sched_prim.c
 +++ b/osfmk/kern/sched_prim.c
-@@ -1090,6 +1090,7 @@ thread_invoke(
- 		sfr = policy->sp_ops.sp_thread_begin(policy, new_thread);
- 		assert(sfr == SF_SUCCESS);
- 
-+		{ extern void cheetah_cyc(void *); cheetah_cyc(new_thread); }
- 		lcont = new_thread->continuation;
- 		new_thread->continuation = (void(*)(void))0;
- 
-@@ -1226,6 +1227,7 @@ thread_invoke(
- 	 *	machine-dependent components of a context-switch, like
- 	 *	changing address spaces.  It updates active_threads.
- 	 */
-+	{ extern void cheetah_cyc(void *); cheetah_cyc(new_thread); }	/* processor time of every thread, for kern.cheetah_procs */
- 	old_thread = switch_context(old_thread, continuation, new_thread);
- 	
- 	/* Now on new thread's stack.  Set a local variable to refer to it. */
-@@ -2091,7 +2093,14 @@ idle_thread_continue(void)
+@@ -2091,7 +2091,14 @@ idle_thread_continue(void)
  #ifdef	__ppc__
  				machine_idle();
  #else
@@ -33186,17 +32436,16 @@ index a483e72..dafed08 100644
          bootInfo.v_display   = PE_fb_mode;
          bInfo = &bootInfo;
 diff --git a/pexpert/i386/pe_interrupt.c b/pexpert/i386/pe_interrupt.c
-index 533bf48..a5fc912 100644
+index 533bf48..fbf9bcb 100644
 --- a/pexpert/i386/pe_interrupt.c
 +++ b/pexpert/i386/pe_interrupt.c
-@@ -46,6 +46,11 @@ PE_incoming_interrupt(int interrupt, struct i386_saved_state *ssp)
+@@ -46,6 +46,10 @@ PE_incoming_interrupt(int interrupt, struct i386_saved_state *ssp)
  	i386_interrupt_handler_t	*vector;
  
  	vector = &PE_interrupt_handler;
-+	{ extern unsigned ipstat_intr[32]; ipstat_intr[interrupt & 31]++; }
-+	if ((interrupt & 31) == 0) {	/* Cheetah: clock tick -- sample what was running */
-+		extern void cheetah_sample(void *);
-+		cheetah_sample(ssp);
++	if ((interrupt & 31) == 0) {	/* Cheetah: a clock tick: what was running (osfmk/i386/hardclock.c) */
++		extern void cheetah_tick(void *);
++		cheetah_tick(ssp);
 +	}
  
  	save_int  = ml_set_interrupts_enabled(FALSE);
