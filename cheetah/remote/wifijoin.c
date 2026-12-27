@@ -96,7 +96,7 @@ int main(int argc, char **argv)
 	say("Joining...\n");
 	airport(0x40, req, 100, &r);
 	memset(req, 0, sizeof req);
-	for (int i = 0; i < (setup ? 25 : 40); i++) {	/* the driver already waited up to 30 s; confirm the state */
+	for (int i = 0; i < 40; i++) {	/* (one round of the channels takes 3-4 s, the 2015 Air needs several) the driver already waited up to 30 s; confirm the state */
 		airport(18, 0, 0, &r);
 		if (r.len >= 4 && r.data[3] == 4 && (!setup || !strncmp((char *)r.data + 6, ssid, 32))) {
 			if (setup) save_network(ssid, saved);
