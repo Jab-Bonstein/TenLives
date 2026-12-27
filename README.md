@@ -7,14 +7,38 @@
 Mac OS X 10.0 came out in 2001 and only ever ran on PowerPC Macs. TenLives takes your own install disc, translates everything on it to Intel, and writes a startup
 drive. There is no emulator: the Mac starts Cheetah by itself, and you install it with Apple's own installer.
 
-> **You need your own Mac OS X 10.0.3 install disc** (or an image of it). TenLives contains no part of Mac OS X. Everything of Apple's is read from your disc, on your Mac.
+> You need your own Mac OS X 10.0.3 installer image. **Only 10.0.3 is supported**, so 10.0.0 and 10.0.4 disc images will not work. TenLives contains no part of Mac OS X. Everything of Apple's is read from your disc, on your Mac.
 
 ## What you need
 
-- **To make the drive:** a Mac with macOS 11 Big Sur or later, Apple silicon or Intel, and an internet connection
-- **Your disc:** Mac OS X 10.0.3, as an `.iso` or `.dmg`
-- **A USB drive:** 4 GB for the installer alone, or 32 GB or more to also install Mac OS X on it. **The whole drive is erased.**
-- **To run it:** an Intel Mac without a T2 chip (see below)
+- **To Run The App:** a Mac with macOS 11 Big Sur or later, Apple Silicon or Intel, and an Internet Connection.
+- **Your Disc Image:** Mac OS X 10.0.3, as an `.iso` or `.dmg`
+- **An External Drive:** 4 GB for the installer only drive, or 32 GB or more for an installer + a blank partition to install Mac OS X on. **The whole drive is erased.**
+- **To run it:** A supported target Mac (see below)
+
+## Supported Macs
+
+| Mac | Result |
+|---|---|
+| MacBook Pro 13", 2011 | ✅ Works, completely tested |
+| MacBook Air 13", 2015 | ✅ Works, completely tested |
+| MacBook Air 11", 2014 | ✅ Works, not completely tested but basically the same hardware as the 2015 |
+| Mac Mini 2011 | ✅ Boots perfectly, not completely tested but basically the same hardware as the 2011 |
+| iMac 27", 2010 | 🟡 Boots perfectly, not completely tested |
+| Mac Mini 2009 | 🟡 Boots perfectly, not completely tested |
+| iMac 21.5" 4K, 2017 | 🔴 Does NOT BOOT YET, this issue will be resolved early January |
+| All 32-Bit Intel Macs | 🔴 Does NOT BOOT YET |
+| Macs from 2008-2012 | 🟡 Most probably will boot, can't guarantee all features |
+| Macs from 2013-2015 | 🟡 Most probably will boot, can't guarantee all features |
+| Macs from 2016-2020 (Non T2) | 🔴 Some may boot, but most won't. A way to get around this issue is to try to use a USB 2.0 hub but this isn't proven |
+| All T2 Macs | 🔴 Not supported by TenLives |
+
+**It would be very helpful if you told us your issues so I can improve this tool**
+[tell us how it went](../../issues/new/choose).
+
+## A note on Third Party App Capability
+
+The TenLives app has a feature where you can upload many different archive formats with original PowerPC apps for 10.0 inside, TenLives will tell you if they are compatible with 10.0. They get bundled into the installer and translated to Intel during the drive creation. Most of them should work, but I haven't accounted for every app, so it may not work. A confirmed app that works perfectly is iTunes 1.1.2 for Mac OS X.
 
 ## How to use it
 
@@ -24,38 +48,26 @@ drive. There is no emulator: the Mac starts Cheetah by itself, and you install i
 4. Plug the drive into the Intel Mac, hold **Option** while it starts, and choose **Install Mac OS X**.
 5. Install it with Apple's Installer, on the same drive or on a disk inside the Mac. Disk Utility is in the Installer menu, if the disk has to be erased first.
 
-TenLives isn't signed with a paid Apple developer account, so macOS asks before opening it the first time: open **System Settings > Privacy & Security** and click
+TenLives isn't signed, so macOS asks before opening it the first time: open **System Settings > Privacy & Security** and click
 **Open Anyway**.
-
-> **Installing on a disk inside the Mac erases that disk.** Back up first. This is an experiment on old hardware, not something for the Mac you depend on.
-
-## Tested Macs
-
-| Mac | Result |
-|---|---|
-| MacBook Pro, 2011 | ✅ Works |
-| MacBook Air, 2015 | ✅ Works |
-
-Other Intel Macs may work and haven't been tested. Macs with a T2 chip (2018 to 2020, and the iMac Pro) don't work. If you try another one, please
-[tell us how it went](../../issues/new/choose).
 
 ## What works
 
 | | |
 |---|---|
 | ✅ | Starting from USB and from internal disks |
-| ✅ | Built-in screen, keyboard and trackpad, with two-finger scrolling |
+| ✅ | Built-in screen, keyboard and trackpad, with two-finger scrolling (Multitouch) |
 | ✅ | Sound from the built-in speakers |
 | ✅ | Wi-Fi, with the original AirPort menu |
 | ✅ | Ethernet |
 | ✅ | Battery level, brightness and volume keys |
 | ✅ | The apps on the disc, such as Finder, TextEdit, QuickTime Player, Sherlock and System Preferences |
 | ✅ | Today's websites in Internet Explorer 5, through a helper called WebBridge |
-| 🟡 | Your own PowerPC apps: many open, some don't |
+| 🟡 | Third Party PowerPC app translated to Intel. Most that are translated work but not all of them |
 | 🟡 | Sleep: the screen goes dark, but the Mac doesn't sleep deeply |
 | ❌ | Graphics acceleration, Bluetooth, more than one processor core |
 
-iTunes isn't included, because it isn't on the 10.0.3 disc.
+Note: iTunes isn't included, because it isn't on the 10.0.3 disc. 
 
 ## Something doesn't work?
 
