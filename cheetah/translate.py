@@ -54,6 +54,24 @@ def jobs():
     return list(J.values()), {d: s for d, s in pairs.items() if not d.endswith(NOTPUT)}
 
 
+def added_apps():
+    """The apps the user added that are made like Internet Explorer (Code Fragment Manager): [(folder or file, where it is, its place on the new system)].
+    They are translated together with it. In the way for all other apps (translate-app) every calculation with fractions and the beginning of most
+    functions goes through the interpreter: iTunes and iMovie were too slow to use (Dec 27). build_release.py writes the list; 24 MB at most,
+    because there is room for 128 MB of such programs and their data."""
+    out = []; size = 0; p = B + "/translate-work/added"
+    for l in open(p, encoding="utf8", errors="surrogateescape").read().split("\0") if os.path.isfile(p) else []:
+        if not l: continue
+        at, to = l.split("\n"); n = os.path.getsize(at) if os.path.isfile(at) else sum(os.path.getsize(os.path.join(d, x)) for d, _, fs in os.walk(at) for x in fs if old_style(os.path.join(d, x)))
+        if size + n > 24 << 20: continue
+        size += n; out.append(("file" if os.path.isfile(at) else "folder", at, to))
+    return out
+def old_style(p):
+    try:
+        with open(p, "rb") as f: return f.read(12) == b"Joy!peffpwpc"
+    except OSError: return False
+
+
 def main():
     t = time.time()
     if not os.path.isfile(LAUNCH): subprocess.run([sys.executable, "-I", "tools/ppcx/make_launcher.py", FULL, LAUNCH], check=True)
@@ -70,9 +88,22 @@ def main():
                 if f.endswith(".roots"): o.write(open(d + "/" + f).read() + "\n")
     print(f"{len(J)} programs listed ({time.time() - t:.1f} s)", flush=True)
     kit = os.path.isfile("prebuilt/host/tx") and not os.path.isfile(N + "/tx.c"); tx, rt = ("prebuilt/host/tx", "prebuilt/rt") if kit else (N + "/bin/tx", N + "/bin/rt")
-    r = subprocess.run([tx, "--roots", W + "/roots", "--rt", rt, "--libs", B + "/shared/libs.img", "--cfm", "cheetah/cfm/containers.txt", FULL, "cheetah/shared-libraries.txt", "--batch", W + "/jobs", "-"],
-                       env=dict({k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "TX_JOBS")}))
-    if r.returncode: sys.exit(f"the translator stopped ({r.returncode})")
+    def translate(cfm):
+        return subprocess.run([tx, "--roots", W + "/roots", "--rt", rt, "--libs", B + "/shared/libs.img", "--cfm", cfm, FULL, "cheetah/shared-libraries.txt", "--batch", W + "/jobs", "-"],
+                              env=dict({k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "TX_JOBS")})).returncode
+    done = 1; A = added_apps(); CF = "cheetah/cfm/containers.txt"
+    if A:
+        with open(CF) as f, open(W + "/containers.txt", "w", encoding="utf8", errors="surrogateescape") as o: f = f.read(); o.write(f + ("" if f.endswith("\n") else "\n") + "".join(f"{kind} {to}\n" for kind, _, to in A))
+        links = []
+        try:
+            for _, at, to in A:
+                if not os.path.lexists(FULL + to): os.makedirs(os.path.dirname(FULL + to), exist_ok=True); os.symlink(os.path.abspath(at), FULL + to); links.append(FULL + to)
+            done = translate(W + "/containers.txt")
+        finally:
+            for l in links: os.unlink(l)
+        print(f"{len(A)} added apps translated with the system" if not done else "the added apps could not be translated with the system: they keep the slower way", flush=True)
+    if done: done = translate(CF)
+    if done: sys.exit(f"the translator stopped ({done})")
     bad = [o for *_, o in J if not os.path.isfile(o) or os.path.getmtime(o) < t - 2]
     if bad: sys.exit(f"{len(bad)} programs were not translated: {bad[:4]}")
     with open("build/install.pairs", "w", encoding="utf8", errors="surrogateescape") as f: f.write("".join(f"{s}\t{d}\n" for d, s in sorted(pairs.items())))
