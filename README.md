@@ -2,6 +2,9 @@
 
 # TenLives
 
+# AI Disclaimer:
+I just wanted to be fully transparent that the majority of this project was coded by Claude. I directed it and tested it on my Macs myself. 
+
 **Run Mac OS X 10.0 "Cheetah" natively on an Intel Mac.**
 
 Mac OS X 10.0 came out in 2001 and only ever ran on PowerPC Macs. TenLives takes your own install disc, translates everything on it to Intel, and writes a startup
