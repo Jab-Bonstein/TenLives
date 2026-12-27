@@ -23,7 +23,7 @@
  * are found); rd=self is the volume the loader itself is on (a system with its own \cheetah folder). The kernel is told
  * which volume that is by what is written on it, see find_root.
  */
-#include "../../../iClassic/src/efi/efi.h"
+#include "efi.h"
 
 static EFI_SYSTEM_TABLE *ST;
 static EFI_BOOT_SERVICES *BS;
