@@ -11,7 +11,7 @@ streamed until the wanted files are out).
 usage: lion_art.py [--map | --repack] [--out DIR] [--url URL]
   --map   only list the chain (sizes, offsets, compression), download as little as possible
   --out   where the extracted PDFs go (default build/lionart); then render + pack HUDArt.bin there
-Prints the bytes downloaded. Needs macOS (sips renders the PDFs, libcompression for LZFSE).
+Prints the bytes downloaded. Needs macOS (CoreGraphics draws the PDFs, libcompression for LZFSE).
 """
 import base64, bz2, math, ctypes, ctypes.util, gzip, io, os, plistlib, re, struct, subprocess, sys, time, urllib.request, zlib
 import xml.etree.ElementTree as ET
@@ -444,51 +444,35 @@ def find_file(root, cands, sub):
     return None
 
 
-def render(pdf, tmpdir):
-    png = os.path.join(tmpdir, os.path.basename(pdf) + ".png")
-    subprocess.run(["sips", "-s", "format", "png", pdf, "--out", png], check=True, capture_output=True)
-    info = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", png], capture_output=True, text=True).stdout
-    w = int(float(info.split("pixelWidth:")[1].split()[0])); h = int(float(info.split("pixelHeight:")[1].split()[0]))
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", png, "-f", "rawvideo", "-pix_fmt", "ya8", "-"],
-                         check=True, capture_output=True).stdout if have("ffmpeg") else ya8_from_png(png, w, h)
-    assert len(raw) == w * h * 2, (pdf, len(raw), w, h)
-    return w, h, raw
+class Rect(ctypes.Structure): _fields_ = [(n, ctypes.c_double) for n in "xywh"]
+_cg = None
 
 
-def have(tool):
-    from shutil import which
-    return which(tool) is not None
-
-
-def ya8_from_png(png, w, h):
-    """no ffmpeg: have sips write a TIFF... simplest portable route: decode the PNG ourselves (8-bit RGBA/GA)"""
-    d = open(png, "rb").read(); i = 8; idat = b""; ct = bd = None
-    while i < len(d):
-        ln = struct.unpack(">I", d[i:i + 4])[0]; t = d[i + 4:i + 8]; c = d[i + 8:i + 8 + ln]
-        if t == b"IHDR": bd, ct = c[8], c[9]
-        elif t == b"IDAT": idat += c
-        i += 12 + ln
-    raw = zlib.decompress(idat); bpp = {6: 4, 4: 2, 2: 3, 0: 1}[ct]; stride = w * bpp
-    out = bytearray(); prev = bytearray(stride); p = 0
-    for y in range(h):
-        f = raw[p]; line = bytearray(raw[p + 1:p + 1 + stride]); p += 1 + stride
-        for x in range(stride):
-            a = line[x - bpp] if x >= bpp else 0; b = prev[x]; c = prev[x - bpp] if x >= bpp else 0
-            if f == 1: line[x] = (line[x] + a) & 255
-            elif f == 2: line[x] = (line[x] + b) & 255
-            elif f == 3: line[x] = (line[x] + (a + b) // 2) & 255
-            elif f == 4:
-                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
-                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        prev = line
-        for x in range(w):
-            px = line[x * bpp:(x + 1) * bpp]
-            if ct == 6: g = (px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8; al = px[3]
-            elif ct == 4: g, al = px[0], px[1]
-            elif ct == 2: g = (px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8; al = 255
-            else: g, al = px[0], 255
-            out += bytes((g, al))
-    return bytes(out)
+def render(pdf):
+    """The first page at one pixel per point, as gray + alpha. Drawn by CoreGraphics itself: sips makes the size up (72 dots per inch on
+    macOS 27, 150 on Big Sur, where every picture came out twice as big and the kernel refused them all, Dec 27)."""
+    global _cg
+    P, D, Z = ctypes.c_void_p, ctypes.c_double, ctypes.c_size_t
+    if _cg is None:
+        _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        for name, res, *args in (("CGDataProviderCreateWithFilename", P, ctypes.c_char_p), ("CGPDFDocumentCreateWithProvider", P, P), ("CGPDFDocumentGetPage", P, P, Z),
+                                 ("CGPDFPageGetBoxRect", Rect, P, ctypes.c_int), ("CGColorSpaceCreateDeviceRGB", P), ("CGBitmapContextCreate", P, P, Z, Z, Z, Z, P, ctypes.c_uint32),
+                                 ("CGContextTranslateCTM", None, P, D, D), ("CGContextDrawPDFPage", None, P, P), ("CGContextRelease", None, P), ("CGColorSpaceRelease", None, P),
+                                 ("CGPDFDocumentRelease", None, P), ("CGDataProviderRelease", None, P)):
+            f = getattr(_cg, name); f.restype = res; f.argtypes = args
+    src = _cg.CGDataProviderCreateWithFilename(os.fsencode(pdf)); doc = src and _cg.CGPDFDocumentCreateWithProvider(src); page = doc and _cg.CGPDFDocumentGetPage(doc, 1)
+    if not page: raise SystemExit(f"{pdf}: not a readable PDF")
+    r = _cg.CGPDFPageGetBoxRect(page, 1); w, h = math.ceil(r.w - 0.01), math.ceil(r.h - 0.01)		# 1: the crop box
+    if not (0 < w <= 400 and 0 < h <= 400): raise SystemExit(f"{pdf}: {w} x {h}, the kernel takes 400 x 400 at most")
+    b = ctypes.create_string_buffer(w * h * 4); space = _cg.CGColorSpaceCreateDeviceRGB(); c = _cg.CGBitmapContextCreate(b, w, h, 8, w * 4, space, 1)		# 1: RGBA, premultiplied
+    if not c: raise SystemExit("no picture memory")
+    _cg.CGContextTranslateCTM(c, -r.x, -r.y); _cg.CGContextDrawPDFPage(c, page); d = b.raw
+    _cg.CGContextRelease(c); _cg.CGColorSpaceRelease(space); _cg.CGPDFDocumentRelease(doc); _cg.CGDataProviderRelease(src)
+    out = bytearray(w * h * 2)
+    for i in range(w * h):
+        R, G, B, al = d[4 * i:4 * i + 4]
+        if al: out[2 * i] = min(255, round((R * 77 + G * 150 + B * 29) / 256 * 255 / al)); out[2 * i + 1] = al
+    return w, h, bytes(out)
 
 
 def shadow(w, h, ga):
@@ -509,21 +493,19 @@ def shadow(w, h, ga):
 def pack(root, out):
     """HUDArt.bin: "TLHUDART" u32 version 1, u32 count, then per image {u32 id, u32 w, u32 h, u32 offset}, then
     gray+alpha bytes. Little-endian (read by the kernel)."""
-    import tempfile
     res = {"bezel": "System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources",
            "airport": "System/Library/CoreServices/Menu Extras/AirPort.menu/Contents/Resources",
            "battery": "System/Library/CoreServices/Menu Extras/Battery.menu/Contents/Resources"}
     imgs = []
-    with tempfile.TemporaryDirectory() as tmp:
-        for i, (iid, name, cands) in enumerate(ITEMS):
-            print("@icon", i, len(ITEMS), flush=True); sub = res["bezel"] if iid < 10 else res["airport"] if iid < 20 else res["battery"]
-            if iid >= 10 and iid < 20: sub = "System/Library/PrivateFrameworks/CoreWLANKit.framework/Versions/A/Resources"
-            p = find_file(root, cands, sub)
-            if not p:
-                log(f"  {name}: not in this release, skipped"); continue
-            w, h, raw = render(p, tmp)
-            if iid < 10: raw = shadow(w, h, raw)
-            imgs.append((iid, w, h, raw)); log(f"  {name}: {os.path.relpath(p, root)} {w}x{h}")
+    for i, (iid, name, cands) in enumerate(ITEMS):
+        print("@icon", i, len(ITEMS), flush=True); sub = res["bezel"] if iid < 10 else res["airport"] if iid < 20 else res["battery"]
+        if iid >= 10 and iid < 20: sub = "System/Library/PrivateFrameworks/CoreWLANKit.framework/Versions/A/Resources"
+        p = find_file(root, cands, sub)
+        if not p:
+            log(f"  {name}: not in this release, skipped"); continue
+        w, h, raw = render(p)
+        if iid < 10: raw = shadow(w, h, raw)
+        imgs.append((iid, w, h, raw)); log(f"  {name}: {os.path.relpath(p, root)} {w}x{h}")
     hdr = b"TLHUDART" + struct.pack("<II", 1, len(imgs))
     off = len(hdr) + 16 * len(imgs); table = b""; blob = b""
     for iid, w, h, raw in imgs:
