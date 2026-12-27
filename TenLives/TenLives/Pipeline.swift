@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Where TenLives' build kit lives (scripts, translator, runtime, prebuilt TenLives parts), and with it everything that is built.
 /// The finished app carries it and unpacks it into Application Support; while developing it is this source tree.
@@ -12,12 +12,19 @@ enum Kit {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }()
 
-    /// A newer app replaces the kit's own files; what was built and downloaded (build, sysroot) stays.
+    /// The kit of this very app stays, with everything built so far. What another version left is deleted as a whole, so nothing old gets into the new work.
     private static func unpacked(_ inside: URL) -> URL {
         let f = FileManager.default
-        let home = (f.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")).appendingPathComponent("TenLives/Kit")
+        let folder = (f.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")).appendingPathComponent("TenLives")
+        let home = folder.appendingPathComponent("Kit")
         let stamp = home.appendingPathComponent("VERSION"), new = try? Data(contentsOf: inside.appendingPathComponent("VERSION"))
-        if let new, new == (try? Data(contentsOf: stamp)) { return home }
+        let same = new != nil && new == (try? Data(contentsOf: stamp))
+        if !same, f.fileExists(atPath: home.path), !anotherIsOpen {
+            keepLog(of: home)
+            try? f.moveItem(at: home, to: folder.appendingPathComponent(leftover + UUID().uuidString))         // at once; deleting thousands of files takes a moment
+        }
+        deleteLeftovers(in: folder)
+        if same { return home }
         do {
             try f.createDirectory(at: home, withIntermediateDirectories: true); try? f.removeItem(at: stamp)
             for n in try f.contentsOfDirectory(atPath: inside.path) where n != "VERSION" && n != "build" && n != "sysroot" {
@@ -30,6 +37,41 @@ enum Kit {
         return home
     }
     static func url(_ rel: String) -> URL { root.appendingPathComponent(rel) }
+
+    private static let leftover = "Old ", deleting = DispatchGroup()
+    /// a second copy of the app that is open right now may be working in there
+    private static var anotherIsOpen: Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { $0.processIdentifier != getpid() && !$0.isTerminated }
+    }
+    /// how long everything took the last time: the one thing worth keeping when a build went wrong
+    private static func keepLog(of home: URL) {
+        let f = FileManager.default, logs = f.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/TenLives")
+        for (from, to) in [("build/cheetah/build_release.log", "Earlier version.log"), ("build/cheetah/.stamps/trace.tsv", "Earlier version, times.tsv")] where f.fileExists(atPath: home.appendingPathComponent(from).path) {
+            try? f.createDirectory(at: logs, withIntermediateDirectories: true)
+            let t = logs.appendingPathComponent(to); try? f.removeItem(at: t); try? f.copyItem(at: home.appendingPathComponent(from), to: t)
+        }
+    }
+    /// only the folders set aside above, also those of an app that was quit too early
+    private static func deleteLeftovers(in folder: URL) {
+        let old = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix(leftover) && UUID(uuidString: String($0.dropFirst(leftover.count))) != nil }
+        guard !old.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async(group: deleting) {
+            func run(_ tool: String, _ args: [String]) {
+                let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = args; p.standardError = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice
+                if (try? p.run()) != nil { p.waitUntilExit() }
+            }
+            for n in old {
+                let path = folder.appendingPathComponent(n).path
+                for _ in 0..<3 where FileManager.default.fileExists(atPath: path) {
+                    run("/bin/rm", ["-rf", path])
+                    if FileManager.default.fileExists(atPath: path) { run("/bin/chmod", ["-R", "u+rwX", path]) }        // the disc has folders nobody may write in
+                }
+            }
+        }
+    }
+    /// the build needs that room, and waits for it
+    static func leftoversGone() async { await withCheckedContinuation { c in deleting.notify(queue: .main) { c.resume() } } }
 }
 
 /// One step as the scripts report it (build/release-progress.json).
@@ -104,7 +146,7 @@ final class ScriptRunner: ObservableObject {
         state = .running
         stages = PipelineProgress(); lastLines = []; shown = []; bars.start()
         Task {
-            await stopLeftover()
+            await stopLeftover(); await Kit.leftoversGone()
             launch(executable, args)
         }
     }
