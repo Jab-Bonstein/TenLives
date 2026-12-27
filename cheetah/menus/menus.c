@@ -772,6 +772,7 @@ static void join_child(const char *ssid, const char *pass)
 		if (r.len >= 4 && r.data[3] == 4 && !strncmp((char *)r.data + 6, ssid, 32)) {
 			int f = open("/private/etc/airport.conf.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0600);
 			if (f >= 0) { write(f, ssid, strlen(ssid)); write(f, "\n", 1); write(f, pass, strlen(pass)); write(f, "\n", 1); fsync(f); close(f); rename("/private/etc/airport.conf.tmp", "/private/etc/airport.conf"); }
+			if (fork() > 0) _exit(0);		/* joined: the dialog closes now, the address is asked for behind it */
 			char *up[] = { "ifconfig", "en1", "up", 0 };
 			char *dhcp[] = { "ipconfig", "set", "en1", "DHCP", 0 };
 			run_tool("/sbin/ifconfig", up);
@@ -810,11 +811,26 @@ static void open_dialog(int other, const char *ssid)
 static void close_dialog(void)
 {
 	memset(D.pass, 0, sizeof D.pass);
-	D.on = 0; D.busy = 0;
+	D.on = 0; D.busy = 0; D.pid = 0;
 	hide_surface(2);
 	keys_to_us(0);
 	if (!M[0].on) { release_input(); capture = 0; }
 }
+#ifndef HOST_TEST
+/* Joins that have ended, the dialog's and those started from the menu. The only place that collects them: a second wait for "any child" at the
+ * end of the main loop often got the dialog's join first, and the box said "Joining..." for good (Dec 27). */
+static void reap_joins(void)
+{
+	int st, p;
+	while ((p = wait4(-1, &st, 1 /* WNOHANG */, 0)) > 0) {
+		if (p != D.pid) continue;
+		D.pid = 0;
+		if (!D.on || !D.busy) continue;
+		if (((st >> 8) & 255) == 0 && (st & 127) == 0) { logmsg("joined", 0); close_dialog(); }
+		else { D.busy = 0; D.failed = 1; memset(D.pass, 0, sizeof D.pass); logmsg("join failed", 0); }
+	}
+}
+#endif
 static void dialog_submit(void)
 {
 	if (D.busy) return;
@@ -1417,19 +1433,11 @@ int main(int argc, char **argv)
 			wifi_refresh(1);
 			if (nnets != before && M[0].hover < 0) { build_wifi_menu(&M[0]); layout(&M[0], wifiR[0], 22, 0); show_menu(0); }
 		}
+		reap_joins();
 		if (D.on) {
-			if (D.busy && D.pid > 0) {
-				int st = 0;
-				if (wait4(D.pid, &st, 1 /* WNOHANG */, 0) == D.pid) {
-					D.pid = 0;
-					if (((st >> 8) & 255) == 0 && (st & 127) == 0) { logmsg("joined", 0); close_dialog(); }
-					else { D.busy = 0; D.failed = 1; memset(D.pass, 0, sizeof D.pass); logmsg("join failed", 0); }
-				}
-			}
 			static long long blink;
 			if (t - blink >= 50) { blink = t; render_dialog(); show_surface(2, &D.cv, D.x - DL, D.y - DT); }
 		}
-		while (wait4(-1, 0, 1, 0) > 0) {}		/* joins started from the menu */
 		nap_ms(capture || W.drag ? 20 : W.on ? 30 : 60);
 	}
 }
