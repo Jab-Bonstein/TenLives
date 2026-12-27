@@ -12,5 +12,6 @@
 0x000195b4 rt_about_memory_format(C.r[1] + 96);
 0x00019898 rt_about_version();
 0x000198e0 rt_about_frame();
-# The menu bar is there after every login (rt_front_finder, runtime/rt_core.c)
-0x00014e14 rt_front_finder(C.r[23]);
+# The menu bar is there after every login (rt_front_finder, runtime/rt_core.c). After 0x14e14, which sets the mark "the clock is still to be started":
+# at 0x14e14 itself (until Dec 27) the mark was never seen and Apple's clock came only if the Finder happened to be brought to the front again.
+0x00014e18 rt_front_finder(C.r[23]);
