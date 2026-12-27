@@ -300,10 +300,11 @@ run on your Mac, on the film from your disc.
 |---|---|
 | Graphics acceleration | It would need a driver for each graphics chip. Apple's drivers for 10.0 are for PowerPC Macs with the chips of 2001. |
 | More than one processor core | The Intel half of this kernel never starts the others. |
+| The first Intel Macs, with 32-bit EFI | The boot loader is a 64-bit program, and there is no 32-bit version of it yet. |
 | Macs with a T2 chip | The T2 stands between the processor and the internal disk, keyboard and sound, and our drivers don't know how to talk to it. |
 | Deep sleep | Not written yet. The screen goes dark, but the Mac stays on. |
 | Bluetooth | Mac OS X 10.0 has none. |
 | Programs that need AltiVec | They stop with a message. |
 
-It has been tested on a MacBook Pro from 2011 and a MacBook Air from 2015. The [table of folders](building.md#where-things-are) says where to find each part in
-the source.
+The [README](../README.md#supported-macs) lists the Macs it has been tried on, and the [table of folders](building.md#where-things-are) says where to find each part
+in the source.
