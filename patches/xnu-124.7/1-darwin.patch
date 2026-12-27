@@ -239,6 +239,23 @@ index e4adb42..f5bf802 100644
  		}
  	}
  
+diff --git a/bsd/hfs/hfs_vfsops.c b/bsd/hfs/hfs_vfsops.c
+index b3b2e8f..15c0fa1 100644
+--- a/bsd/hfs/hfs_vfsops.c
++++ b/bsd/hfs/hfs_vfsops.c
+@@ -683,6 +683,12 @@ hfs_reload(mountp, cred, p)
+ 
+ 	vcb->vcbLsMod			= SWAP_BE32 (vhp->modifyDate);
+ 	vcb->vcbAtrb			= (UInt16) SWAP_BE32 (vhp->attributes);	/* VCB only uses lower 16 bits */
++	/*
++	 * This runs when fsck repaired the start disk, and fsck marks it as properly unmounted.  In use it is not: without this
++	 * line the mark stayed on the disk, the check after the next power failure was skipped, and new files were written over
++	 * old ones (Dec 27).  hfs_MountHFSPlusVolume clears it in the same way.
++	 */
++	vcb->vcbAtrb			&= ~kHFSVolumeUnmountedMask;
+ 	vcb->vcbClpSiz			= SWAP_BE32 (vhp->rsrcClumpSize);
+ 	vcb->vcbNxtCNID			= SWAP_BE32 (vhp->nextCatalogID);
+ 	vcb->vcbVolBkUp			= SWAP_BE32 (vhp->backupDate);
 diff --git a/bsd/hfs/hfs_vfsutils.c b/bsd/hfs/hfs_vfsutils.c
 index 36c3e55..8f34c4a 100644
 --- a/bsd/hfs/hfs_vfsutils.c
@@ -1979,7 +1996,7 @@ index ef07687..f15b9d9 100644
  /*
   * Compute the priority of a process when running in user mode.
 diff --git a/bsd/kern/kern_sysctl.c b/bsd/kern/kern_sysctl.c
-index 047eb70..f450a5c 100644
+index 047eb70..a878f99 100644
 --- a/bsd/kern/kern_sysctl.c
 +++ b/bsd/kern/kern_sysctl.c
 @@ -76,6 +76,7 @@
@@ -1990,7 +2007,46 @@ index 047eb70..f450a5c 100644
  #include <mach/machine.h>
  #include <mach/mach_types.h>
  #include <mach/vm_param.h>
-@@ -332,10 +333,238 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -184,7 +185,7 @@ __sysctl(p, uap, retval)
+ 	register struct __sysctl_args *uap;
+ 	register_t *retval;
+ {
+-	int error, dolock = 1;
++	int error, dolock = 1, onelock = 1;
+ 	size_t savelen, oldlen = 0;
+ 	sysctlfn *fn;
+ 	int name[CTL_MAXNAME];
+@@ -212,6 +213,10 @@ __sysctl(p, uap, retval)
+ 		fn = kern_sysctl;
+ 		if (name[1] != KERN_VNODE)	/* XXX */
+ 			dolock = 0;
++		/* The pc sampling mechanism does not need to take the lock below. Nor do the AirPort commands: joining a network
++		 * waits up to 30 s, and every program that asked for anything here meanwhile stood still (Dec 27, MacBook Air 2015) */
++		if (name[1] == KERN_PCSAMPLES || name[1] == 62)
++			onelock = 0;
+ 		break;
+ 	case CTL_HW:
+ 		fn = hw_sysctl;
+@@ -245,8 +250,7 @@ __sysctl(p, uap, retval)
+ 		if (!useracc(uap->old, oldlen, B_WRITE))
+ 			return (EFAULT);
+ 
+-		/* The pc sampling mechanism does not need to take this lock */
+-		if (name[1] != KERN_PCSAMPLES) {
++		if (onelock) {
+ 		  while (memlock.sl_lock) {
+ 			memlock.sl_want = 1;
+ 			sleep((caddr_t)&memlock, PRIBIO+1);
+@@ -274,7 +278,7 @@ __sysctl(p, uap, retval)
+ 	if (uap->old != NULL) {
+ 		if (dolock)
+ 			vsunlock(uap->old, savelen, B_WRITE);
+-		if (name[1] != KERN_PCSAMPLES) {
++		if (onelock) {
+ 		  memlock.sl_lock = 0;
+ 		  if (memlock.sl_want) {
+ 		        memlock.sl_want = 0;
+@@ -332,10 +336,240 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		|| name[0] == KERN_PROCARGS
                  || name[0] == KERN_PCSAMPLES
                  || name[0] == KERN_IPC
@@ -2209,8 +2265,8 @@ index 047eb70..f450a5c 100644
 +	}
 +	case 62: {	/* kern.cheetah_airport: new = {int cmd, int inLen, u8 in[120]}, old = {int ret, int outLen, u8 out[120]} */
 +		extern int cheetah_airport(int cmd, const unsigned char *in, int inLen, unsigned char *out, int *outLen, int *ret);
-+		static struct { int cmd, len; unsigned char data[120]; } rq;
-+		static struct { int ret, len; unsigned char data[120]; } rs;
++		struct { int cmd, len; unsigned char data[120]; } rq;	/* on the stack: two programs may be in here at once */
++		struct { int ret, len; unsigned char data[120]; } rs;
 +		if ((error = suser(p->p_ucred, &p->p_acflag)))
 +			return (error);
 +		if (newp == NULL || newlen < 8 || newlen > sizeof(rq) || oldp == NULL || oldlenp == NULL || *oldlenp < sizeof(rs))
@@ -2221,7 +2277,9 @@ index 047eb70..f450a5c 100644
 +		if (rq.len < 0 || rq.len > 120)
 +			return (EINVAL);
 +		rs.len = 120;
-+		if ((error = cheetah_airport(rq.cmd, rq.data, rq.len, rs.data, &rs.len, &rs.ret)))
++		error = cheetah_airport(rq.cmd, rq.data, rq.len, rs.data, &rs.len, &rs.ret);
++		bzero(&rq, sizeof(rq));					/* a join carries the password */
++		if (error)
 +			return (error);
 +		*oldlenp = sizeof(rs);
 +		return (copyout(&rs, oldp, sizeof(rs)));
@@ -2229,7 +2287,7 @@ index 047eb70..f450a5c 100644
  	case KERN_OSTYPE:
  		return (sysctl_rdstring(oldp, oldlenp, newp, ostype));
  	case KERN_OSRELEASE:
-@@ -361,6 +590,9 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -361,6 +595,9 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		if ((error = sysctl_int(oldp, oldlenp, newp, newlen, &level)) ||
  		    newp == NULL)
  			return (error);
@@ -2239,7 +2297,7 @@ index 047eb70..f450a5c 100644
  		if (level < securelevel && p->p_pid != 1)
  			return (EPERM);
  		securelevel = level;
-@@ -464,7 +696,21 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -464,7 +701,21 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  		if(!PEGetMachineName(dummy,64))
  			return(EINVAL);
  		return (sysctl_rdstring(oldp, oldlenp, newp, dummy));
@@ -2261,7 +2319,7 @@ index 047eb70..f450a5c 100644
  		if(!PEGetModelName(dummy,64))
  			return(EINVAL);
  		return (sysctl_rdstring(oldp, oldlenp, newp, dummy));
-@@ -493,7 +739,13 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
+@@ -493,7 +744,13 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen, p)
  	case HW_PAGESIZE:
  		return (sysctl_rdint(oldp, oldlenp, newp, page_size));
  	case HW_EPOCH:

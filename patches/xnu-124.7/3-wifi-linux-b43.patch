@@ -43635,10 +43635,10 @@ index 0000000..6524a75
 +#endif /* B43_XMIT_H_ */
 diff --git a/iokit/Drivers/wifi/b43/b43_net.c b/iokit/Drivers/wifi/b43/b43_net.c
 new file mode 100644
-index 0000000..a5364a0
+index 0000000..dae83d6
 --- /dev/null
 +++ b/iokit/Drivers/wifi/b43/b43_net.c
-@@ -0,0 +1,485 @@
+@@ -0,0 +1,554 @@
 +/* b43_net.c -- Broadcom SoftMAC (b43) on OpenBSD net80211: scanning, auth/assoc, WPA/WPA2 (software crypto) and AMRR rate
 + * control run here; the radio is driven through b43lite (Linux b43 under mac80211_lite). Station mode only. */
 +#include "athc.h"
@@ -43652,7 +43652,7 @@ index 0000000..a5364a0
 +	struct ieee80211com sc_ic;
 +	int (*sc_newstate)(struct ieee80211com *, enum ieee80211_state, int);
 +	void *hw;
-+	struct timeout scan_to, amrr_to;
++	struct timeout scan_to, amrr_to, auth_to;
 +	struct ieee80211_amrr amrr;
 +	struct ieee80211_amrr_node amn;
 +	int tx_pending, tx_timer, if_flags;
@@ -43662,7 +43662,10 @@ index 0000000..a5364a0
 +	unsigned long long uc_rx_ns, run_ns, rejoin_ns, ask_ns, mg_rx_ns;	/* mg_rx_ns: the last management frame addressed to us */
 +	int uc_tx_since, rejoins;
 +	/* Dec 24: rests between searches (b43net_next_scan) */
-+	int rounds_seen, resting; unsigned long long look_ns;	/* look_ns: when somebody last asked for the list of networks */
++	int login_fails;	/* Dec 27: logins that failed since the last connection, or since somebody asked for a network */
++	int tune_ms;		/* how long the last change of channel took */
++	int no5;		/* 5 GHz failed: 1 = just now, 2 = its channels are gone */
++	int rounds_seen, resting; unsigned long long look_until;	/* no rest before this time: somebody wants the list of networks, or to join one */
 +};
 +static uint8_t txbuf[2400];
 +
@@ -43692,10 +43695,31 @@ index 0000000..a5364a0
 +static const struct lite_ops *LT = &b43lite_ops;
 +
 +static int chan_freq(struct ieee80211com *ic, struct ieee80211_channel *c) { return c ? c->ic_freq : 0; }
++/* the card goes to a channel. When a 5 GHz channel fails, the card stays at 2.4 GHz until the next start of the Mac */
++static void b43net_tune(struct b43net_softc *sc, struct ieee80211_channel *c)
++{
++	struct ieee80211com *ic = &sc->sc_ic;
++	int f = chan_freq(ic, c);
++	if (sc->no5 == 1 && f < 4000) {			/* not at the failure itself: that channel was still in use */
++		sc->no5 = 2;
++		for (int i = 15; i <= IEEE80211_CHAN_MAX; i++) { ic->ic_channels[i].ic_flags = 0; clrbit(ic->ic_chan_scan, i); clrbit(ic->ic_chan_active, i); clrbit(ic->ic_chan_avail, i); }
++	}
++	unsigned long long t0 = athc_nsecuptime();
++	int e = LT->set_channel(sc->hw, f);
++	sc->tune_ms = (int)((athc_nsecuptime() - t0) / 1000000ULL);
++	if (!e && f > 4000 && sc->tune_ms > 3000) e = -1000;	/* that is no way to search */
++	if (!e || f < 4000 || sc->no5 || LT != &b43nx_b43lite_ops || !ic->ic_channels[1].ic_flags) return;
++	sc->no5 = 1;
++	printf("b43: 5 GHz does not work here (channel %d MHz: %d), staying at 2.4 GHz\n", f, e);
++	for (int i = 15; i <= IEEE80211_CHAN_MAX; i++) clrbit(ic->ic_chan_scan, i);	/* the rest of this round */
++}
 +
 +/* The 802.11 code goes round the channels for ever until it finds a network it may join. On a Mac that knows no network (just installed) or is not at home that
 + * never ends, and each change of channel is a lot of work (lkc_breath). After a whole round without success the card rests: 30 s when there is a network to look
-+ * for, 5 minutes when there is none. Asking for the list of networks (menu, Setup, preferences) starts the next round at once and keeps it going for 20 s. */
++ * for, 5 minutes when there is none. Asking for the list of networks (menu, Setup, preferences) starts the next round at once and keeps it going for 20 s.
++ * Joining a network keeps it going for a minute, a connection that was lost for 20 s: the BCM4360 rarely hears the network in its first round, and with a rest after
++ * that one the Setup page (25 s) never got to the second (Dec 27, MacBook Air 2015). */
++extern int ieee80211_visit_passive;
 +static void b43net_next_scan(void *arg)
 +{
 +	struct b43net_softc *sc = arg;
@@ -43704,20 +43728,35 @@ index 0000000..a5364a0
 +	if (ic->ic_scan_count == 0) sc->rounds_seen = 0;	/* a new search (radio on, network chosen, connection lost): the first round is not delayed */
 +	if (!sc->resting && ic->ic_scan_count != sc->rounds_seen) {
 +		sc->rounds_seen = ic->ic_scan_count;
-+		if (athc_nsecuptime() - sc->look_ns > 20000000000ULL || !sc->look_ns) {
++		if (athc_nsecuptime() >= sc->look_until) {
 +			sc->resting = 1;
 +			timeout_add_msec(&sc->scan_to, ic->ic_des_esslen || !TAILQ_EMPTY(&ic->ic_ess) ? 30000 : 300000);
 +			return;
 +		}
 +	}
 +	sc->resting = 0;
++	ieee80211_visit_passive = sc->login_fails > 0;	/* the network at 5 GHz may be on a radar channel */
 +	ieee80211_next_scan(&ic->ic_if);
 +}
-+void b43net_look(void *v)	/* somebody wants to see the networks */
++void b43net_look(void *v, int seconds)	/* somebody wants to see the networks, or to join one */
 +{
 +	struct b43net_softc *sc = v;
-+	sc->look_ns = athc_nsecuptime();
++	unsigned long long until = athc_nsecuptime() + seconds * 1000000000ULL;
++	if (until > sc->look_until) sc->look_until = until;
++	sc->login_fails = 0;
 +	if (sc->resting && sc->sc_ic.ic_state == IEEE80211_S_SCAN) timeout_add_msec(&sc->scan_to, 1);
++}
++/* Dec 27: one login request per base station was all net80211 sent: when that frame got lost, or the router refused it (routers that steer to 5 GHz refuse or ignore the first few
++ * on 2.4 GHz), the card went looking again and never joined (MacBook Air 2015: channel 11 no answer 11 times, channel 1 refused 4 times). Ask every 0.3 s, ten more times. */
++extern int cheetah_auth_again;
++static void b43net_ask_again(void *arg)
++{
++	struct b43net_softc *sc = arg;
++	struct ieee80211com *ic = &sc->sc_ic;
++	if (ic->ic_state != IEEE80211_S_AUTH || !ic->ic_bss || cheetah_auth_again <= 0) return;
++	cheetah_auth_again--;
++	IEEE80211_SEND_MGMT(ic, ic->ic_bss, IEEE80211_FC0_SUBTYPE_AUTH, IEEE80211_AUTH_OPEN_REQUEST);
++	if (cheetah_auth_again > 0) timeout_add_msec(&sc->auth_to, 300);
 +}
 +static void b43net_amrr_to(void *arg)
 +{
@@ -43749,7 +43788,10 @@ index 0000000..a5364a0
 +		    ni->ni_rsncaps, ic->ic_rsnakms, ic->ic_rsnciphers, ic->ic_rsngroupcipher, ic->ic_flags);
 +	timeout_del(&sc->scan_to);
 +	timeout_del(&sc->amrr_to);
++	timeout_del(&sc->auth_to);
++	cheetah_auth_again = 0;
 +	sc->resting = 0;
++	if (ic->ic_state == IEEE80211_S_RUN && nstate == IEEE80211_S_SCAN) b43net_look(sc, 20);
 +	if (nstate > IEEE80211_S_SCAN) sc->rounds_seen = ic->ic_scan_count;	/* a lost connection is looked for at once */
 +	switch (nstate) {
 +	case IEEE80211_S_INIT:
@@ -43757,12 +43799,25 @@ index 0000000..a5364a0
 +	case IEEE80211_S_SCAN:
 +		LT->set_promisc(sc->hw, 1);
 +		LT->set_bss(sc->hw, NULL, 0, 0, 100, 0, 0);
-+		LT->set_channel(sc->hw, chan_freq(ic, ni->ni_chan));
-+		timeout_add_msec(&sc->scan_to, 200);
++		b43net_tune(sc, ni->ni_chan);
++		/* A network that is found but refuses the login: the search began again at once, for ever, and the whole Mac was slow (Dec 27: 15 changes of channel in 10 s,
++		 * 0.18 s each, never a rest). After three such logins the card rests 30 s before the next search, as after a round without success. */
++		if (ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC) {
++			if (++sc->login_fails >= 3 && athc_nsecuptime() >= sc->look_until) {
++				static int said;
++				if (said++ < 20) printf("b43: %d logins failed, resting 30 s\n", sc->login_fails);
++				sc->resting = 1; timeout_add_msec(&sc->scan_to, 30000); break;
++			}
++		}
++		/* 0.2 s on each channel; after a change that took long (a change of band, 5 GHz) twice as long as it took: the rest of the Mac comes first */
++		timeout_add_msec(&sc->scan_to, sc->tune_ms <= 200 ? 200 : sc->tune_ms < 1500 ? 2 * sc->tune_ms : 3000);
 +		break;
 +	case IEEE80211_S_AUTH:
-+		LT->set_channel(sc->hw, chan_freq(ic, ni->ni_chan));
++		b43net_tune(sc, ni->ni_chan);
 +		LT->set_bss(sc->hw, ni->ni_bssid, 0, 0, ni->ni_intval, 0, 0);
++		printf("b43: login at a base station on channel %d, signal %d\n", ieee80211_chan2ieee(ic, ni->ni_chan), (int)(signed char)ni->ni_rssi);
++		cheetah_auth_again = 10;
++		timeout_add_msec(&sc->auth_to, 300);
 +		break;
 +	case IEEE80211_S_ASSOC:
 +		if (ni) {	/* Dec 21: the BCM4331 (b43 HT-PHY, no RX gain calibration) decodes frames for us only at
@@ -43790,7 +43845,8 @@ index 0000000..a5364a0
 +			}
 +		}
 +		break;
-+	case IEEE80211_S_RUN: {
++	case IEEE80211_S_RUN:
++		sc->login_fails = 0; {
 +		int i;
 +		LT->set_bss(sc->hw, ni->ni_bssid, 1, ni->ni_associd & 0x3fff, ni->ni_intval,
 +		    !!(ic->ic_flags & IEEE80211_F_SHSLOT), !!(ic->ic_flags & IEEE80211_F_SHPREAMBLE));
@@ -43811,8 +43867,10 @@ index 0000000..a5364a0
 +
 +/* Dec 19: the router rejects our msg 2/4 although it ACKs it: log the handshake frames byte for byte (public on the
 + * air anyway: no key material, only nonces/MIC). 32 bytes per line, first 6 frames each way. */
++extern int cheetah_devlog(void);
 +static void b43net_hexdump(const char *tag, const unsigned char *p, int len)
 +{
++	if (!cheetah_devlog()) return;		/* only for the developer: with the handshake in the log somebody could try passwords at home */
 +	static const char hx[] = "0123456789abcdef";
 +	char line[80];
 +	for (int o = 0; o < len; o += 32) {
@@ -43855,6 +43913,8 @@ index 0000000..a5364a0
 +			{ static int dumped; if (dumped++ < 6) b43net_hexdump("tx", txbuf, len); }
 +		}
 +	}
++	{	extern int b43net_auth_watch;	/* did the base station hear the login request? */
++		if (type == IEEE80211_FC0_TYPE_MGT && (txbuf[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_AUTH) b43net_auth_watch = sc->tx_pending + 1; }
 +	int e = LT->tx(sc->hw, txbuf, len, rate, mcast, type == IEEE80211_FC0_TYPE_DATA ? 2 : 0);
 +	if (e) return EIO;
 +	sc->tx_pending++;
@@ -43925,6 +43985,7 @@ index 0000000..a5364a0
 +	struct ieee80211com *ic = &sc->sc_ic;
 +	timeout_del(&sc->scan_to);
 +	timeout_del(&sc->amrr_to);
++	timeout_del(&sc->auth_to);
 +	ifp->if_timer = sc->tx_timer = 0;
 +	ifp->if_flags &= ~IFF_RUNNING;
 +	ifq_clr_oactive(&ifp->if_snd);
@@ -43981,7 +44042,7 @@ index 0000000..a5364a0
 +		static int logged;
 +		const struct ieee80211_frame *f = (const struct ieee80211_frame *)frame;
 +		int t = f->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
-+		if (logged < 60 && len >= 24 && IEEE80211_ADDR_EQ(f->i_addr1, ic->ic_myaddr) &&
++		if (logged < 60 && cheetah_devlog() && len >= 24 && IEEE80211_ADDR_EQ(f->i_addr1, ic->ic_myaddr) &&
 +		    (t == IEEE80211_FC0_TYPE_DATA || ic->ic_state == IEEE80211_S_RUN)) {
 +			logged++;
 +			printf("b43 rx to us at %u ms: fc %02x%02x len %d rssi %d state %d from %s%s\n", (unsigned)(athc_nsecuptime() / 1000000), f->i_fc[0], f->i_fc[1], len, rssi,
@@ -44006,6 +44067,7 @@ index 0000000..a5364a0
 +	struct ieee80211_rxinfo rxi;
 +	memset(&rxi, 0, sizeof rxi);
 +	rxi.rxi_rssi = rssi;
++	if (freq > 4000) rxi.rxi_chan = ieee80211_mhz2ieee(freq, IEEE80211_CHAN_5GHZ);	/* 5 GHz beacons do not name their channel: a late one must not count for the next */
 +	if (ic->ic_state == IEEE80211_S_RUN && ic->ic_bss && rssi < 0 && rssi > -110 &&
 +	    IEEE80211_ADDR_EQ(wh->i_addr2, ic->ic_bss->ni_bssid))
 +		cheetah_wifi_rssi = cheetah_wifi_rssi <= -100 ? rssi : (3 * cheetah_wifi_rssi + rssi) / 4;
@@ -44014,12 +44076,16 @@ index 0000000..a5364a0
 +	ieee80211_release_node(ic, ni);
 +	if_input(ifp, &ml);
 +}
-+int b43net_eapol_watch;
++int b43net_eapol_watch, b43net_auth_watch;
 +void b43net_tx_done(void *cookie, int acked, int retries)
 +{
 +	struct b43net_softc *sc = cookie;
 +	if (b43net_eapol_watch && --b43net_eapol_watch == 0)
 +		printf("b43: EAPOL frame %s after %d retries at %u ms\n", acked ? "ACKED by the AP" : "NOT acknowledged", retries, (unsigned)(athc_nsecuptime() / 1000000));
++	if (b43net_auth_watch && --b43net_auth_watch == 0) {
++		static int said;
++		if (said++ < 80) printf("b43: login request %s after %d retries\n", acked ? "heard by the base station" : "NOT heard", retries);
++	}
 +	sc->amn.amn_txcnt++;
 +	if (retries || !acked) sc->amn.amn_retrycnt++;
 +	if (sc->tx_pending > 0 && --sc->tx_pending == 0) sc->tx_timer = 0;
@@ -44048,6 +44114,7 @@ index 0000000..a5364a0
 +	printf("b43: radio attached, address from the card %s\n", ether_sprintf(ic->ic_myaddr));
 +	timeout_set(&sc->scan_to, b43net_next_scan, sc);
 +	timeout_set(&sc->amrr_to, b43net_amrr_to, sc);
++	timeout_set(&sc->auth_to, b43net_ask_again, sc);
 +	sc->amrr.amrr_min_success_threshold = 1;
 +	sc->amrr.amrr_max_success_threshold = 15;
 +	ic->ic_phytype = IEEE80211_T_OFDM;
@@ -44061,11 +44128,13 @@ index 0000000..a5364a0
 +		u_int chan = ieee80211_mhz2ieee(freqs[i], five ? IEEE80211_CHAN_5GHZ : IEEE80211_CHAN_2GHZ);
 +		if (chan == 0 || chan > IEEE80211_CHAN_MAX) continue;
 +		ic->ic_channels[chan].ic_freq = freqs[i];
++		if (freqs[i] > 5250 && freqs[i] < 5730) flags |= IEEE80211_CHAN_PASSIVE;	/* radar channels 52-144: nothing is sent before a base station was heard there */
 +		ic->ic_channels[chan].ic_flags = flags;
 +		if (five) has5 = 1; else has2 = 1;
 +	}
 +	if (has2) { ic->ic_sup_rates[IEEE80211_MODE_11B] = ieee80211_std_rateset_11b; ic->ic_sup_rates[IEEE80211_MODE_11G] = ieee80211_std_rateset_11g; }
 +	if (has5) ic->ic_sup_rates[IEEE80211_MODE_11A] = ieee80211_std_rateset_11a;
++	if (has5 && has2 && LT == &b43nx_b43lite_ops) ic->ic_caps |= IEEE80211_C_SCANALLBAND;	/* one round = both bands; of a network on both, the 5 GHz one is tried first */
 +	ic->ic_ibss_chan = &ic->ic_channels[has2 ? 1 : 36];
 +	ifp->if_softc = sc;
 +	ifp->if_flags = IFF_BROADCAST | IFF_SIMPLEX | IFF_MULTICAST;	/* no IFF_DEBUG: it writes every neighbour network into the system log, over and over */
@@ -55078,10 +55147,10 @@ index 0000000..3775294
 +#endif
 diff --git a/iokit/Drivers/wifi/b43/mac80211_lite.c b/iokit/Drivers/wifi/b43/mac80211_lite.c
 new file mode 100644
-index 0000000..99473b9
+index 0000000..83c3553
 --- /dev/null
 +++ b/iokit/Drivers/wifi/b43/mac80211_lite.c
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,438 @@
 +/* mac80211_lite.c -- the mac80211 calls b43 makes, plus the b43lite interface b43_net.c drives it through.
 + * One hardware, one station interface; frames cross as raw 802.11 (software crypto in net80211). */
 +#include "lkc.h"
@@ -55337,11 +55406,10 @@ index 0000000..99473b9
 +{
 +	struct ieee80211_hw *hw = h; int n = 0, only24 = 0;
 +#ifdef LKC_B43NEXT
-+	/* Dec 23: BCM4360/4352: only 2.4 GHz is proven on a MacBook Air (b43-next docs/ac-phy.md), and going from band to band is a
-+	 * full PHY init each time. Boot argument wifi5=1 adds 5 GHz. */
++	/* BCM4360/4352: both bands since Dec 27 (a router that wants 5 GHz refuses the MacBook Air at 2.4 GHz for ever). Boot argument wifi5=0: 2.4 GHz only. */
 +	extern int PE_parse_boot_arg(char *, void *);
-+	unsigned int w5 = 0;
-+	only24 = !(PE_parse_boot_arg("wifi5", &w5) && w5) && hw->wiphy->bands[NL80211_BAND_2GHZ];
++	unsigned int w5 = 1;
++	only24 = PE_parse_boot_arg("wifi5", &w5) && !w5 && hw->wiphy->bands[NL80211_BAND_2GHZ];
 +#endif
 +	for (int b = 0; b < NUM_NL80211_BANDS; b++) {
 +		if (only24 && b != NL80211_BAND_2GHZ) continue;
@@ -55418,13 +55486,16 @@ index 0000000..99473b9
 +				hw->conf.chandef.width = NL80211_CHAN_WIDTH_20_NOHT;
 +				hw->conf.chandef.center_freq1 = freq;
 +				int pw = ch->max_power > 0 ? ch->max_power : 20;
++#ifdef LKC_B43NEXT
++				if (b == NL80211_BAND_5GHZ && pw > 20) pw = 20;	/* dBm: within the rules on every 5 GHz channel, Canada's and Europe's included */
++#endif
 +				if (hw->conf.power_level != pw) { hw->conf.power_level = pw; changed |= IEEE80211_CONF_CHANGE_POWER; }
 +				g_vif.bss_conf.chandef = hw->conf.chandef;
 +#ifdef LKC_B43NEXT
 +				{	/* Dec 23: the AC-PHY calibrates at every channel change: how long, and does it work? */
-+					static int said; u64 t0 = lkc_uptime_ns(); lkc_busy_begin(); int e = LITE_CONFIG(hw, changed); lkc_busy_end();
++					static int said, said5; u64 t0 = lkc_uptime_ns(); lkc_busy_begin(); int e = LITE_CONFIG(hw, changed); lkc_busy_end();
 +					unsigned int ms = (unsigned int)((lkc_uptime_ns() - t0) / 1000000);
-+					if ((said < 20 || e) && said < 60) { said++; printk("b43: channel %d MHz -> %d, %u ms\n", freq, e, ms); }
++					if (freq > 4000 ? said5 < 40 : (said < 20 || e) && said < 60) { if (freq > 4000) said5++; else said++; printk("b43: channel %d MHz -> %d, %u ms\n", freq, e, ms); }
 +					return e;
 +				}
 +#endif
@@ -55441,10 +55512,10 @@ index 0000000..99473b9
 +	if (bssid) memcpy(g_bssid, bssid, ETH_ALEN); else memset(g_bssid, 0, ETH_ALEN);
 +	c->bssid = g_bssid;
 +	c->beacon_int = beacon_int ? beacon_int : 100;
-+	c->use_short_slot = short_slot;
-+	c->use_short_preamble = short_pre;
-+	c->use_cts_prot = 0;
 +	int b5 = hw->conf.chandef.chan && hw->conf.chandef.chan->band == NL80211_BAND_5GHZ;
++	c->use_short_slot = short_slot || b5;			/* 802.11a knows only the short slot, and no short preamble */
++	c->use_short_preamble = short_pre && !b5;
++	c->use_cts_prot = 0;
 +	c->basic_rates = b5 ? 0x15 : 0x0f;			/* 6/12/24 or 1/2/5.5/11 */
 +	hw->ops->bss_info_changed(hw, &g_vif, c, BSS_CHANGED_BSSID | BSS_CHANGED_ASSOC | BSS_CHANGED_BEACON_INT |
 +	    BSS_CHANGED_ERP_SLOT | BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_CTS_PROT | BSS_CHANGED_BASIC_RATES);

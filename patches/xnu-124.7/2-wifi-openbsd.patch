@@ -19249,10 +19249,10 @@ index 0000000..88a9b1c
 +#endif /* ATHC_H */
 diff --git a/iokit/Drivers/wifi/athn/athc_glue.c b/iokit/Drivers/wifi/athn/athc_glue.c
 new file mode 100644
-index 0000000..e8982d6
+index 0000000..e3a9e62
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/athc_glue.c
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,444 @@
 +/*
 + * athc_glue.c -- attaches athn to the hardware the IOKit wrapper found (in place of OpenBSD's if_athn_pci.c)
 + * and gives the wrapper a small C interface: up / down / transmit / poll / configure.
@@ -19308,7 +19308,7 @@ index 0000000..e8982d6
 +void bwfm_cheetah_poll(void *softc);
 +struct ieee80211com *b43net_attach(void *ctx, void **softc);
 +void b43net_poll(void *softc);
-+void b43net_look(void *softc);
++void b43net_look(void *softc, int seconds);
 +void athc_set_firmware_table(const void *t);
 +void athc_glue_set_firmware(const void *table) { athc_set_firmware_table(table); }
 +
@@ -19528,6 +19528,7 @@ index 0000000..e8982d6
 +		explicit_bzero(&psk, sizeof psk);
 +	}
 +	printf("wifi: network chosen (%s)\n", pass && *pass ? "WPA2-PSK" : "open");
++	if (w->kind == WG_B43) b43net_look(w->drv, 60);
 +	if (e == ENETRESET && (ifp->if_flags & IFF_UP)) {
 +		if (0 && w->kind == WG_B43 && (ifp->if_flags & IFF_RUNNING)) {	/* soft reset: joins never authenticated (Dec 16) */
 +			/* b43 (BCM4331): a radio stop + start left the chip deaf (registers all ones, no Rx) -- and before the
@@ -19576,7 +19577,7 @@ index 0000000..e8982d6
 +	if (((struct wglue *)v)->kind == WG_BGE) return -1;	/* wired: no AirPort */
 +	struct wglue *w = v; struct ieee80211com *ic = w->ic; struct ifnet *ifp = &ic->ic_if;
 +	if (!(ifp->if_flags & IFF_RUNNING)) return athc_glue_up(v);	/* up = scanning */
-+	if (w->kind == WG_B43) b43net_look(w->drv);
++	if (w->kind == WG_B43) b43net_look(w->drv, 20);
 +	if (ic->ic_state == IEEE80211_S_RUN) ieee80211_begin_bgscan(ifp);
 +	return 0;
 +}
@@ -19617,7 +19618,7 @@ index 0000000..e8982d6
 +	static uint64_t first;								/* when a caller began to wait */
 +	if (idx == 0) {
 +		uint64_t now = athc_nsecuptime();
-+		if (g->kind == WG_B43) b43net_look(g->drv);
++		if (g->kind == WG_B43) b43net_look(g->drv, 20);
 +		scanlist_n = 0; ieee80211_iterate_nodes(ic, scan_one, ic);
 +		for (int i = 1; i < scanlist_n; i++) {					/* the strongest first: usually the one at home */
 +			uint8_t r[50]; int k = i;
@@ -69238,10 +69239,10 @@ index 0000000..4207519
 +#endif /* _NET80211_IEEE80211_IOCTL_H_ */
 diff --git a/iokit/Drivers/wifi/athn/net80211/ieee80211_node.c b/iokit/Drivers/wifi/athn/net80211/ieee80211_node.c
 new file mode 100644
-index 0000000..c9cfa8d
+index 0000000..7306f40
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/net80211/ieee80211_node.c
-@@ -0,0 +1,3653 @@
+@@ -0,0 +1,3659 @@
 +/*	$OpenBSD: ieee80211_node.c,v 1.218 2026/12/01 11:58:10 stsp Exp $	*/
 +/*	$NetBSD: ieee80211_node.c,v 1.14 2004/05/09 09:18:47 dyoung Exp $	*/
 +
@@ -70138,6 +70139,12 @@ index 0000000..c9cfa8d
 +}
 +
 +/*
++ * Cheetah (Dec 27): channels marked passive (radar) are left out of an active scan. When every network found so far refuses us, the driver sets this and
++ * they are listened to as well: ieee80211_newstate() sends nothing there.
++ */
++int ieee80211_visit_passive;
++
++/*
 + * Switch to the next channel marked for scanning.
 + */
 +void
@@ -70155,7 +70162,7 @@ index 0000000..c9cfa8d
 +			 * Ignore channels marked passive-only
 +			 * during an active scan.
 +			 */
-+			if ((ic->ic_flags & IEEE80211_F_ASCAN) == 0 ||
++			if ((ic->ic_flags & IEEE80211_F_ASCAN) == 0 || ieee80211_visit_passive ||
 +			    (chan->ic_flags & IEEE80211_CHAN_PASSIVE) == 0)
 +				break;
 +		}
@@ -77935,10 +77942,10 @@ index 0000000..d1775b1
 +#endif /* _NET80211_IEEE80211_PRIV_H_ */
 diff --git a/iokit/Drivers/wifi/athn/net80211/ieee80211_proto.c b/iokit/Drivers/wifi/athn/net80211/ieee80211_proto.c
 new file mode 100644
-index 0000000..fc37c35
+index 0000000..7f5c9bd
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/net80211/ieee80211_proto.c
-@@ -0,0 +1,1463 @@
+@@ -0,0 +1,1474 @@
 +/*	$OpenBSD: ieee80211_proto.c,v 1.113 2026/05/28 10:50:47 kirill Exp $	*/
 +/*	$NetBSD: ieee80211_proto.c,v 1.8 2004/04/30 23:58:20 dyoung Exp $	*/
 +
@@ -78876,6 +78883,8 @@ index 0000000..fc37c35
 +	ieee80211_node_join_bss(ic, selbs);
 +}
 +
++int cheetah_auth_again;	/* Cheetah: how many more times the driver will ask this base station (b43net_ask_again) */
++
 +void
 +ieee80211_auth_open(struct ieee80211com *ic, const struct ieee80211_frame *wh,
 +    struct ieee80211_node *ni, struct ieee80211_rxinfo *rxi, u_int16_t seq,
@@ -78964,9 +78973,17 @@ index 0000000..fc37c35
 +				    "(status %d) for %s\n", ifp->if_xname,
 +				    status,
 +				    ether_sprintf((u_int8_t *)wh->i_addr3));
++			{	static int said;
++				if (ni == ic->ic_bss && said++ < 60)
++					printf("wifi: the base station on channel %d refused the login (status %d), %d tries left\n", ieee80211_chan2ieee(ic, ni->ni_chan), status, cheetah_auth_again);
++			}
 +			if (ni != ic->ic_bss)
 +				ni->ni_fails++;
-+			else
++			else if (cheetah_auth_again > 0) {
++				/* Cheetah: routers that want us on 5 GHz refuse the first few times: stay here, the driver asks again */
++				ic->ic_stats.is_rx_auth_fail++;
++				return;
++			} else
 +				ieee80211_try_another_bss(ic);
 +			ic->ic_stats.is_rx_auth_fail++;
 +			return;
@@ -79180,8 +79197,9 @@ index 0000000..fc37c35
 +				ieee80211_begin_scan(ifp);
 +			break;
 +		case IEEE80211_S_SCAN:
-+			/* scan next */
-+			if (ic->ic_flags & IEEE80211_F_ASCAN) {
++			/* scan next (radar channels: listen only) */
++			if ((ic->ic_flags & IEEE80211_F_ASCAN) &&
++			    !(ni->ni_chan->ic_flags & IEEE80211_CHAN_PASSIVE)) {
 +				IEEE80211_SEND_MGMT(ic, ni,
 +				    IEEE80211_FC0_SUBTYPE_PROBE_REQ, 0);
 +			}
