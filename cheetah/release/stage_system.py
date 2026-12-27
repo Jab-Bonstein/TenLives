@@ -18,7 +18,7 @@ import textpatches, libs_id
 DEV, PLAN = "--dev" in sys.argv, "--plan" in sys.argv
 JOBS = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 5
 B = "build/cheetah"; FULL = "sysroot/cheetah-10.0.3-full"; OUT = B + "/system"; CACHE = OUT + "/parts"; os.makedirs(CACHE, exist_ok=True)
-KERNEL = B + "/mach_kernel.power89"			# pinned by name, not "whatever was built last" (82 + the welcome film, strongest networks first)
+KERNEL = B + "/mach_kernel.power90"			# pinned by name, not "whatever was built last" (89 without our test recorder)
 CARBON = "/System/Library/Frameworks/Carbon.framework/Versions/A/Support/"
 items = {}		# path -> dict(type, mode, uid, gid, flags, src | data | link)
 warn = []
