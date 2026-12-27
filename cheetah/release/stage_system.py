@@ -12,13 +12,13 @@ Out: build/cheetah/system/{system.tlz, list.tsv, report.json}.  Sources, all on 
   own parts   WebBridge, menus, Wi-Fi, clock, updates, fonts of this Mac, Lion's menu art (downloaded here)
   repairs     files Apple's Installer leaves empty (hard links), data files Setup Assistant only finds next to itself
 iTunes is not part of it: it was never on the 10.0.3 disc."""
-import concurrent.futures as cf, hashlib, json, lzma, os, plistlib, shutil, struct, subprocess, sys, zlib
+import collections, concurrent.futures as cf, contextlib, ctypes, hashlib, io, json, os, plistlib, shutil, struct, subprocess, sys, time, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import textpatches, libs_id
 DEV, PLAN = "--dev" in sys.argv, "--plan" in sys.argv
 JOBS = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 5
-B = "build/cheetah"; FULL = "sysroot/cheetah-10.0.3-full"; OUT = B + "/system"; CACHE = OUT + "/parts"; os.makedirs(CACHE, exist_ok=True)
-KERNEL = B + "/mach_kernel.power90"			# pinned by name, not "whatever was built last" (89 without our test recorder)
+B = "build/cheetah"; FULL = "sysroot/cheetah-10.0.3-full"; OUT = B + "/system"; shutil.rmtree(OUT + "/parts", ignore_errors=True)		# (what an earlier TenLives left half packed)
+KERNEL = B + "/mach_kernel.power96"			# pinned by name, not "whatever was built last" (89 without our test recorder; 93: asks a base station more than once)
 CARBON = "/System/Library/Frameworks/Carbon.framework/Versions/A/Support/"
 items = {}		# path -> dict(type, mode, uid, gid, flags, src | data | link)
 warn = []
@@ -103,6 +103,10 @@ def double(path, blob, src=None):
 for d, _, fs in os.walk(OUT + "/ad"):		# (they stay on the disk: 40 MB in all)
     for f in fs:
         with open(os.path.join(d, f), "rb") as o: double(os.path.join(d, f)[len(OUT) + 3:].replace("/AD_", "/"), o.read(4096), os.path.join(d, f))
+def finder_info(p):
+    """the 32 bytes of Finder information of a file (type, creator, ...), asked for directly: /usr/bin/xattr is a Python script on Big Sur, half a second for every file"""
+    b = ctypes.create_string_buffer(32); f = ctypes.CDLL(None).getxattr; f.restype = ctypes.c_ssize_t; f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    return b.raw if f(os.fsencode(p), b"com.apple.FinderInfo", b, 32, 0, 0) == 32 else bytes(32)
 # more programs: everything in build/cheetah/extras goes to the same place on the new system (Applications/..., as on a Mac OS X disk)
 EX = B + "/extras"; EXP = tuple()
 for d, ds, fs in os.walk(EX):
@@ -113,7 +117,7 @@ for d, ds, fs in os.walk(EX):
         if os.path.islink(s): items[p] = dict(type="l", mode=0o755, uid=0, gid=80, flags="-", link=os.readlink(s)); continue
         add(p, s, mode=0o775 if os.access(s, os.X_OK) else 0o664, exact=True); items[p]["gid"] = 80
         r = open(s + "/..namedfork/rsrc", "rb").read() if os.path.exists(s + "/..namedfork/rsrc") else b""
-        fi = bytes.fromhex("".join(subprocess.run(["xattr", "-px", "com.apple.FinderInfo", s], capture_output=True, text=True).stdout.split())) or bytes(32)
+        fi = finder_info(s)
         if r or any(fi): double(p, struct.pack(">II16xH", 0x00051607, 0x00020000, 2) + struct.pack(">IIIIII", 9, 50, 32, 2, 82, len(r)) + fi[:32] + r)
 
 # those programs already translated on this Mac (build_release.py, do_apps): what the new system would make itself at the first start of each
@@ -211,14 +215,7 @@ def pieces(i):			# never a whole file at once: the build has to do with 512 MB o
             b = f.read(1 << 20)
             if not b: return
             yield b
-def summarize(p):
-    i = items[p]; mt = int(os.path.getmtime(i["src"])) if i.get("src") and i["type"] != "a" else 989_000_000; n = c = 0; h = hashlib.sha1()
-    for b in pieces(i): n += len(b); c = zlib.crc32(b, c); h.update(b)
-    return p, n, c, h.hexdigest(), mt
-with cf.ThreadPoolExecutor(8) as ex:
-    for k in range(0, len(files), 512):		# not all of them at once: every waiting job costs 2 KB
-        for p, n, c, h, mt in ex.map(summarize, files[k:k + 512]): info[p] = (n, c, h, mt)
-for p in files: i = items[p]; L.append((line(i["type"], i["mode"], i["uid"], i["gid"], info[p][0], info[p][1], info[p][3] if i["type"] == "f" else 0, i["flags"], p.split("\0")[0], i.get("link") or ""), p))
+HERE = len(L)			# the files' own lines go in here: their checksums are known when they have been packed
 # Apple's own files: checked after the installation
 CHANGES = ("/private/var/", "/System/Library/CoreServices/BaseSystem.bom", "/private/etc/hostconfig", "/private/etc/master.passwd", "/Library/Preferences/", "/System/Library/Caches/", "/Library/Caches/", "/dev/", "/System/Library/CoreServices/Classic Startup.app")
 v = 0; nolocal = []
@@ -238,52 +235,77 @@ for r in map(apple, sorted(bom)):
 L.append((line("d", 0o755, 0, 0, 0, 0, 0, "-", "/usr/local"), None)); L.append((line("d", 0o755, 0, 0, 0, 0, 0, "-", "/cheetah"), None))		# the loader's files (bootfiles.sh); hidden below
 for n in ("bin", "cores", "dev", "etc", "mach", "mach_kernel", "private", "sbin", "tmp", "usr", "var", "Network", "Volumes", "cheetah", "Desktop DB", "Desktop DF"): L.append((line("i", 0, 0, 0, 0, 0, 0, "-", "/" + n), None))
 for d in OFFDIR: L.append((line("r", 0, 0, 0, 0, 0, 0, "-", d), None))
-assert not any("\n" in l for l, _ in L); assert len(blocks) < 255		# (tlinstall.c)
-listing = ("\n".join(l for l, _ in L) + "\n").encode("utf8", "surrogateescape"); open(OUT + "/list.tsv", "wb").write(listing)
-if b"/SetupAssistant.framework/Versions/A/Resources/intro.film" not in listing and "--no-film" not in sys.argv: sys.exit("the welcome film is missing: cheetah/setup/make_film.py")	# only a note in Setup otherwise: the picture stood still (Dec 24)
-total = sum(info[p][0] for p in files)
-rep = {"programs": nprog, "files": len(files), "bytes": total, "apple_checked": v, "apple_not_checkable": [x if isinstance(x, str) else list(x) for x in nolocal], "blocks": len(blocks), "dev": DEV, "warnings": warn,
-       "sha1": {p: info[p][2] for p in files}, "modes": {p: [items[p]["mode"], items[p]["uid"], items[p]["gid"]] for p in files}}
-json.dump(rep, open(OUT + "/report.json", "w"), indent=0)
+assert len(blocks) < 255		# (tlinstall.c)
+FILMS = "/SetupAssistant.framework/Versions/A/Resources/intro.film"
+if not any(p.endswith(FILMS) for p in files) and "--no-film" not in sys.argv: sys.exit("the welcome film is missing: cheetah/setup/make_film.py")	# only a note in Setup otherwise: the picture stood still (Dec 24)
+sizes = {p: len(items[p]["data"]) if items[p].get("data") is not None else os.path.getsize(items[p]["src"]) for p in files}; total = sum(sizes.values())
 print(f"{len(files)} files to install ({nprog} translated programs), {total / 1e9:.2f} GB; {v} of Apple's files, folders and links checked afterwards ({len(nolocal)} without a local copy); {len(blocks)} parts{'; WITH REMOTE CONTROL (test build)' if DEV else ''}")
 for w in warn: print("  warning:", w)
 if any(w.startswith("missing") for w in warn): sys.exit(1)
 if PLAN: sys.exit(0)
 
-# ---------------------------------------------------------------- packing: light but many parts side by side (Dec 25: 6 to 10 times faster than before, a sixth bigger, 25 MB of memory each)
-FILT = [{"id": lzma.FILTER_LZMA1, "preset": 0, "dict_size": 2 << 20}]
-packed = [0, 0]; work = sum(info[p][0] for p in files if not stored(p)); joined = total - work		# (what is packed already is only copied, at the end)
+# ---------------------------------------------------------------- packing. Every file is read once, checked, packed and written in one go. LZ4 (macOS has it built in) needs a fortieth of LZMA's work:
+# an old Intel Mac with two cores was busy for minutes with that (Dec 27), and the disk is written faster than those 200 MB less were worth
+CHUNK = 1 << 20; LZ4 = 0x101
+LIB = ctypes.CDLL("/usr/lib/libcompression.dylib"); LIB.compression_encode_buffer.restype = ctypes.c_size_t
+LIB.compression_encode_buffer.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
+def squeeze(b):
+    """one piece: its packed length in front, with the top bit when it is as it was"""
+    o = ctypes.create_string_buffer(len(b)); n = LIB.compression_encode_buffer(o, len(b), b, len(b), None, LZ4) if len(b) > 64 else 0
+    return struct.pack("<I", n) + o.raw[:n] if 0 < n < len(b) else struct.pack("<I", len(b) | 1 << 31) + b
+def chunks(ps, whole):
+    """the files of a part one after the other, in pieces of 1 MB; the last piece is what is left"""
+    rest = bytearray()
+    for p in ps:
+        n = 0; h = hashlib.sha1(); c = 0; i = items[p]
+        for b in pieces(i):
+            n += len(b); c = zlib.crc32(b, c); h.update(b)
+            if whole: yield b; continue
+            rest += b
+            while len(rest) >= CHUNK: yield bytes(rest[:CHUNK]); del rest[:CHUNK]
+        if n != sizes[p]: raise SystemExit(p + " changed while it was packed")
+        info[p] = (n, c, h.hexdigest(), int(os.path.getmtime(i["src"])) if i.get("src") and i["type"] != "a" else 989_000_000)
+    if rest: yield bytes(rest)
+done = [0, 0]; spent = {"reading": 0.0, "packing": 0.0, "writing": 0.0}
+@contextlib.contextmanager
+def timed(what):
+    t = time.monotonic()
+    try: yield
+    finally: spent[what] += time.monotonic() - t
 def told(n):
-    packed[0] += n
-    if packed[0] - packed[1] >= work / 400 or packed[0] == work: packed[1] = packed[0]; print(f"@pack {packed[0]} {work}", flush=True)
-print(f"@pack 0 {work}", flush=True)
-def pack(k):
-    if stored(blocks[k][0]): return None			# goes straight into the archive
-    f = f"{CACHE}/{k}"; c = lzma.LZMACompressor(format=lzma.FORMAT_ALONE, filters=FILT)
-    with open(f, "wb") as o:
-        for p in blocks[k]:
-            n = 0
-            for b in pieces(items[p]): o.write(c.compress(b)); n += len(b); told(len(b))
-            if n != info[p][0]: raise SystemExit(p + " changed while it was packed")
-        o.write(c.flush())
-    return f
-for f in os.listdir(CACHE): os.remove(CACHE + "/" + f)
-order = sorted(range(len(blocks)), key=lambda k: -sum(info[p][0] for p in blocks[k]))
-with cf.ThreadPoolExecutor(JOBS) as ex: parts = list(ex.map(pack, order))
-byk = dict(zip(order, parts)); lz = lzma.compress(listing, format=lzma.FORMAT_ALONE, filters=FILT)
-un = lambda k: sum(info[p][0] for p in blocks[k]); assert all(not f or os.path.getsize(f) != un(k) for k, f in byk.items()); n = len(blocks) + 1; off = 16 + 16 * n; head = b"TLZ1" + struct.pack("<III", 1, n, 0)
-for sz, us in [(len(lz), len(listing))] + [(os.path.getsize(byk[k]) if byk[k] else un(k), un(k)) for k in range(len(blocks))]: head += struct.pack("<IIII", off & 0xffffffff, off >> 32, sz, us); off += sz
-with open(OUT + "/system.tlz.tmp", "wb") as o:
-    o.write(head + lz)
-    for k in range(len(blocks)):
-        print(f"@join {o.tell()} {off}", flush=True)
-        if byk[k]:
-            with open(byk[k], "rb") as f: shutil.copyfileobj(f, o, 1 << 20)
-            os.remove(byk[k])
-        else:
-            a = o.tell()
-            for p in blocks[k]:
-                for b in pieces(items[p]): o.write(b)
-            if o.tell() - a != un(k): sys.exit("a file changed while it was packed")
-os.rename(OUT + "/system.tlz.tmp", OUT + "/system.tlz"); os.rmdir(CACHE)
+    done[0] += n
+    if done[0] - done[1] >= total / 400 or done[0] >= total: done[1] = done[0]; print(f"@pack {done[0]} {total}", flush=True)
+def write(o, source, whole, ex):
+    """one part into the archive: (where, how long, how long unpacked)"""
+    at = o.tell(); un = 0; line = collections.deque(); t0 = time.monotonic(); before = dict(spent)
+    def out():
+        f, n = line.popleft()
+        with timed("packing"): b = f.result()
+        with timed("writing"): o.write(b)
+        told(n)
+    while True:
+        with timed("reading"): b = next(source, None)
+        if b is None: break
+        un += len(b)
+        if whole:
+            with timed("writing"): o.write(b)
+            told(len(b)); continue
+        line.append((ex.submit(squeeze, b), len(b)))
+        while len(line) > 2 * JOBS: out()
+    while line: out()
+    print(f"  {un / 1e6:.1f} MB in {time.monotonic() - t0:.1f} s (" + ", ".join(f"{k} {spent[k] - before[k]:.1f}" for k in spent) + ")", flush=True)		# for the log: what was slow, when it was
+    if not whole and o.tell() - at == un: o.write(bytes(4))		# (the same length means: not packed)
+    return at, o.tell() - at, un
+print(f"@pack 0 {total}", flush=True); n = len(blocks) + 1; table = [None] * n
+with open(OUT + "/system.tlz.tmp", "wb", buffering=0) as raw, io.BufferedWriter(raw, 4 << 20) as o, cf.ThreadPoolExecutor(JOBS) as ex:
+    o.write(bytes(16 + 16 * n))
+    for k, ps in enumerate(blocks): table[k + 1] = write(o, chunks(ps, stored(ps[0])), stored(ps[0]), ex)
+    L[HERE:HERE] = [(line(items[p]["type"], items[p]["mode"], items[p]["uid"], items[p]["gid"], info[p][0], info[p][1], info[p][3] if items[p]["type"] == "f" else 0, items[p]["flags"], p.split("\0")[0], items[p].get("link") or ""), p) for p in files]
+    assert not any("\n" in l for l, _ in L); listing = ("\n".join(l for l, _ in L) + "\n").encode("utf8", "surrogateescape"); open(OUT + "/list.tsv", "wb").write(listing)
+    total = done[0] + len(listing); table[0] = write(o, (listing[i:i + CHUNK] for i in range(0, len(listing), CHUNK)), False, ex)
+    o.seek(0); o.write(b"TLZ2" + struct.pack("<III", 1, n, 0) + b"".join(struct.pack("<IIII", a & 0xffffffff, a >> 32, sz, us) for a, sz, us in table))
+rep = {"programs": nprog, "files": len(files), "bytes": sum(sizes.values()), "apple_checked": v, "apple_not_checkable": [x if isinstance(x, str) else list(x) for x in nolocal], "blocks": len(blocks), "dev": DEV, "warnings": warn,
+       "sha1": {p: info[p][2] for p in files}, "modes": {p: [items[p]["mode"], items[p]["uid"], items[p]["gid"]] for p in files}}
+with open(OUT + "/report.json", "w") as f: json.dump(rep, f, indent=0)
+os.rename(OUT + "/system.tlz.tmp", OUT + "/system.tlz")
 print(f"packed: {OUT}/system.tlz, {os.path.getsize(OUT + '/system.tlz') / 1e6:.0f} MB")

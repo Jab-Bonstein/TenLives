@@ -15,12 +15,12 @@ finished work is kept, and what was being made has a mark in build/cheetah/.unfi
 usage: build_release.py --image DISC.iso [--plan] [--only STAGE[,STAGE]]
 Progress for the app, build/release-progress.json: {"steps": [{"name", "state", "left" (seconds, or null while that is not known yet), "lane", "kept" (nothing
 to do), "label" ("8.3 MB/s"), "detail"}], "remaining" (seconds, or null), "message", "done"}. How the app makes even bars of it: evenbar.py, EvenBar.swift."""
-import argparse, contextlib, glob, hashlib, json, os, plistlib, re, shutil, signal, struct, subprocess, sys, threading, time, urllib.request
+import argparse, contextlib, ctypes, glob, hashlib, json, os, plistlib, re, shutil, signal, struct, subprocess, sys, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import evenbar
 B = "build/cheetah"; PROG = "build/release-progress.json"; LOG = B + "/build_release.log"; CD = "sysroot/cheetah-10.0.3"; FULL = CD + "-full"
-FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power90"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
+FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power96"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
 CORES = int(os.environ.get("TL_JOBS") or os.cpu_count() or 4)
 if os.uname().machine == "x86_64": CORES = min(CORES, 8)		# Intel programs need more memory each: at most 8 at once keeps the build under 512 MB
 if CORES < 10: os.environ.setdefault("TX_JOBS", str(CORES))
@@ -29,7 +29,7 @@ STAGES = {"read": ("Reading Your Mac OS X Disc", "main", [("open", "d"), ("copy"
           "download": ("Downloading External Tools", "net", [("net", "n"), ("icons", "c"), ("firmware", "c")]),
           "system": ("Translating Mac OS X", "main", [("list", "c"), ("libraries", "m"), ("programs", "m")]), "apps": ("Translating Your Apps", "main", [("apps", "m")]),
           "film": ("Upscaling the Welcome Video", "main", [("open", "m"), ("pictures", "m")]),
-          "parts": ("Adding TenLives", "main", [("kernel", "c"), ("files", "d"), ("fonts", "c")]), "pack": ("Packing the System", "last", [("list", "c"), ("pack", "m"), ("join", "d")]),
+          "parts": ("Adding TenLives", "main", [("kernel", "c"), ("files", "d"), ("fonts", "c")]), "pack": ("Packing the System", "last", [("list", "c"), ("pack", "d")]),
           "installer": ("Making the Installer", "last", [("copy", "d"), ("programs", "d"), ("system", "d"), ("check", "d")]),
           "prepare": ("Preparing Disk", "last", [("prepare", "d")]), "flash": ("Flashing Disk", "last", [("write", "n", 60.0), ("check", "n", 10.0), ("eject", "d")])}
 KIT = not os.path.exists("cheetah/release/make_kit.py")			# on a user's Mac: nothing is compiled there
@@ -139,7 +139,7 @@ def run(cmd, line=None, env=None, poll=None, ok=(0,), hush=False, **kw):
                 t = l.decode("utf8", "replace").rstrip(); last.append(t); del last[:-12]
                 if not hush and not t.startswith("@"): f.write(l); f.flush()
                 if line:
-                    with contextlib.suppress(ValueError, IndexError): line(t)
+                    with contextlib.suppress(Exception): line(t)		# (whatever is wrong with a number: a reader that ends here would leave the program waiting)
     th = threading.Thread(target=read, daemon=True); th.start()
     while p.poll() is None:
         if poll:
@@ -342,8 +342,17 @@ def need_kernel(): return not os.path.isfile(KERNEL) or os.path.isfile(PRE + "/k
 # ---------------------------------------------------------------- 4. translate
 LAUNCH = B + "/recomp-rc/progs/usr__libexec__ppcx-launch/i386/ppcx-launch"; PAIRS = "build/install.pairs"; NATIVE = "tools/recomp/native"
 def translate_key():
-    return sha([os.path.join(d, x) for t in ("cheetah/hints", NATIVE + "/bin", PRE + "/rt") for d, _, fs in os.walk(t) for x in fs] + [PRE + "/host/tx", "cheetah/translate.py", "cheetah/recomp.list", "cheetah/shared-libraries.txt", "cheetah/cfm/containers.txt",
+    a = added_list(); key = sha([os.path.join(d, x) for t in ("cheetah/hints", NATIVE + "/bin", PRE + "/rt") for d, _, fs in os.walk(t) for x in fs] + [PRE + "/host/tx", "cheetah/translate.py", "cheetah/recomp.list", "cheetah/shared-libraries.txt", "cheetah/cfm/containers.txt",
                 "cheetah/hd-relink/relink_map.json", "cheetah/release/installer_patches.json", "tools/ppcx/make_launcher.py"] + ([] if KIT else [x for g in ("*.c", "*.h", "*.inc") for x in glob.glob(NATIVE + "/" + g)] + glob.glob("runtime/*.[ch]") + glob.glob("runtime/*/*.[chs]")))
+    return key if not a else hashlib.sha1((key + a + "".join(f"{p} {os.path.getsize(p)} {int(os.path.getmtime(p))}\n" for p in app_programs())).encode("utf8", "surrogateescape")).hexdigest()
+def added_list():
+    """the added apps that are made like Internet Explorer, for cheetah/translate.py: where they are, and their place on the new system"""
+    out = {}
+    for p in app_programs():
+        with open(p, "rb") as f: old = f.read(12) == b"Joy!peffpwpc"
+        at = p.split(".app/")[0] + ".app" if ".app/" in p else p
+        if old and "\n" not in at: out[at] = at[len(EXTRAS):]
+    return "".join(f"{at}\n{to}\0" for at, to in sorted(out.items()))
 def programs(): return [l.split("\t")[0] for l in open(PAIRS).read().splitlines()] if os.path.exists(PAIRS) else []
 def need_system():
     p = programs(); return unfinished("translation") or stamp("translate") != translate_key() or len(p) < 600 or not all(map(os.path.isfile, p + [LAUNCH, B + "/cfm/i386/LaunchCFMApp", B + "/shared/libs.img"]))
@@ -352,6 +361,8 @@ def do_system(s, a):
         if "programs listed (" in t: s.part("libraries")
         elif t.endswith("libraries written"): s.part("programs")
     s.part("list")
+    os.makedirs(B + "/translate-work", exist_ok=True)
+    with open(B + "/translate-work/added", "w", encoding="utf8", errors="surrogateescape") as f: f.write(added_list())
     with making("translation"): run([sys.executable, "-I", "cheetah/translate.py"], line); stamp("translate", translate_key())
     return f"124 libraries, {len(set(programs()))} programs"
 
@@ -369,6 +380,10 @@ def code_of(app):
 def is_code(p):
     with open(p, "rb") as f: h = f.read(12)
     return h[:4] in (b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe") or h == b"Joy!peffpwpc"
+def finder_info(p):
+    """the 32 bytes of Finder information of a file (type, creator, ...), asked for directly: /usr/bin/xattr is a Python script on Big Sur, half a second for every file"""
+    b = ctypes.create_string_buffer(32); f = ctypes.CDLL(None).getxattr; f.restype = ctypes.c_ssize_t; f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    return b.raw if f(os.fsencode(p), b"com.apple.FinderInfo", b, 32, 0, 0) == 32 else bytes(32)
 def app_programs():
     out = []
     for d, ds, fs in os.walk(EXTRAS):
@@ -381,8 +396,7 @@ def app_programs():
         for x in fs:						# an app that is a single file
             p = d + "/" + x
             if ".app/" in p or os.path.islink(p) or x.startswith("."): continue
-            t = subprocess.run(["xattr", "-px", "com.apple.FinderInfo", p], capture_output=True, text=True).stdout
-            if bytes.fromhex("".join(t.split()))[:4] == b"APPL" and is_code(p): out.append(p)
+            if finder_info(p)[:4] == b"APPL" and is_code(p): out.append(p)
     return sorted(set(out))
 def apps_key(ps): return hashlib.sha1("".join(f"{p}\0{os.path.getsize(p)}\0{int(os.path.getmtime(p))}\n" for p in ps).encode() + sha([PRE + "/host/translate-app"]).encode()).hexdigest()
 def need_apps(): ps = app_programs(); return bool(ps) and (stamp("apps") != apps_key(ps) or unfinished("apps"))
@@ -494,8 +508,8 @@ def need_pack(): return not os.path.isfile(TLZ) or stamp("pack") != pack_key()
 def do_pack(s, a):
     s.part("list", "Listing every file")
     def line(t):
-        m = re.match(r"@(pack|join) (\d+) (\d+)", t)
-        if m: s.part(m[1], "Compressing"); s.at(int(m[2]) / max(1, int(m[3])))
+        m = re.match(r"@(pack) (\d+) (\d+)", t)
+        if m: s.part(m[1], "Packing"); s.at(int(m[2]) / max(1, int(m[3])))
     k = pack_key(); stamp("pack", "-"); run([sys.executable, "-B", "cheetah/release/stage_system.py", "--jobs", str(min(CORES, 10))] + (["--no-film"] if not film_ready() else []), line); stamp("pack", k); return f"{os.path.getsize(TLZ) / 1e6:.0f} MB"
 LABEL = [None]			# --installer-name
 def installer_key(): return stamp("pack") + (hashlib.sha1(LABEL[0].encode()).hexdigest()[:8] if LABEL[0] else "") + sha(["cheetah/release/build_installer.py", "cheetah/release/hfsowners.py", "cheetah/release/start_volume.py", "cheetah/release/installer_patches.json", *sorted(glob.glob("cheetah/release/files/*") + glob.glob("cheetah/assets/boot/*")), B + "/tools/tlbless", B + "/efi/BOOTX64.EFI", *glob.glob(FW + "/*")])
