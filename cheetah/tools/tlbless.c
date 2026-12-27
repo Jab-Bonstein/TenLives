@@ -20,7 +20,7 @@ struct st10 { int dev; u32 ino; u16 mode, nlink; u32 uid, gid; int rdev; char re
 static u32 inode(const char *p)
 {
 	struct st10 st;
-	if (tiny_sc(188 /* stat */, p, &st) < 0) return 0;
+	if ((int)tiny_sc(188 /* stat */, p, &st) < 0) return 0;
 	return st.ino;
 }
 static u32 be(u32 v) { return (v >> 24) | ((v >> 8) & 0xff00) | ((v << 8) & 0xff0000) | (v << 24); }
@@ -93,8 +93,10 @@ int main(int argc, char **argv)
 	if (!dir || !fil) { out("tlbless: "); out(dir ? file : folder); out(" not found\n"); return 1; }
 	u32 fi[8] = { be(dir), be(fil), 0, 0, 0, be(dir), 0, 0 };
 	struct attrlist al = { 5, 0, 0x00004000 /* ATTR_CMN_FNDRINFO */, 0x80000000 /* ATTR_VOL_INFO */, 0, 0, 0 };
-	if (tiny_sc(221 /* setattrlist */, v, &al, fi, sizeof fi, 0) < 0) {
-		out("tlbless: setattrlist failed, errno "); outn(tiny_err); out("\n"); return 1;
+	/* (int): the kernel leaves the upper half of the answer (edx) as it was, so a success could look negative ("failed, errno 0", Dec 27) */
+	if ((int)tiny_sc(221 /* setattrlist */, v, &al, fi, sizeof fi, 0) < 0) {
+		u32 why = (u32)tiny_err;
+		out("tlbless: setattrlist failed, errno "); outn(why); out("\n"); return 1;
 	}
 	tiny_sc(36 /* sync */);
 	out("tlbless: blessed "); out(v); out(" (folder "); outn(dir); out(", boot.efi "); outn(fil); out(")\n");
