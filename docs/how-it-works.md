@@ -7,11 +7,11 @@ with no emulator underneath. It has two halves:
 - Everything above the kernel, from `init` to the Finder, only exists as PowerPC machine code. A translator turns that code into i386 machine code once, on your
   Mac, when you create the installer.
 
-This page explains both, and some of the bugs we had to find. The numbers come from builds on a MacBook Air M4 on 25 December 2026. File names are given so you
-can read the code next to it.
+This page explains both, and some of the bugs we had to find. Unless something else is said, the numbers come from builds on a MacBook Air M4 between 25 and 27
+December 2026. File names are given so you can read the code next to it.
 
 Contents: [the translator](#the-translator) · [memory](#where-things-sit-in-memory) · [the runtime](#the-runtime) · [Internet Explorer and other CFM
-programs](#internet-explorer-and-other-cfm-programs) · [apps you add later](#apps-you-add-later) · [the kernel](#the-kernel) · [starting up](#starting-up) ·
+programs](#internet-explorer-and-other-cfm-programs) · [apps you add](#apps-you-add) · [the kernel](#the-kernel) · [starting up](#starting-up) ·
 [today's web](#todays-web-in-internet-explorer-5) · [the installer](#making-the-installer) · [what doesn't work](#what-doesnt-work-and-why)
 
 ## The translator
@@ -20,7 +20,7 @@ programs](#internet-explorer-and-other-cfm-programs) · [apps you add later](#ap
 programs. Your Mac needs no compiler or linker for this.
 
 On the disc it finds 124 libraries (242,459 entry points, 6.6 million instructions) and 641 programs (344,359 functions, 16 million instructions). All of them
-take 2.4 seconds.
+together take about four seconds.
 
 An earlier version wrote C and had clang compile it. That needed about 1.3 seconds and 160 MB of memory for every 9,000 instructions, and clang was over 90% of
 the time. The present version writes the machine code itself. We tested it by running the old and the new version of each function next to each other, on the
@@ -40,6 +40,9 @@ Libraries call into each other, so one library can reveal a function in another.
 Some code is only reached in ways none of this finds. `cheetah/hints/**/*.roots` lists addresses we found on earlier runs, and the translator treats them like
 any other entry point. The files next to them ending in `.cpatch` are our changes, in fewer than 70 places: a C statement that goes in front of one instruction.
 None of these files has any of Apple's code in it.
+
+The place has to be exactly right. One of these statements makes the login program start the menu bar clock. It sat in front of the instruction that writes down
+"the clock still has to be started", so it looked too early, saw nothing to do, and on a 2015 MacBook Air the clock never came. Moving it down by one instruction fixed it.
 
 ### What comes out
 
@@ -174,9 +177,23 @@ the copy goes to the translation of the original (`rt_cfm.c`).
 
 Some code is written by the system while the program runs, such as the small bridges between CFM and Mach-O functions. Those few instructions are interpreted.
 
-## Apps you add later
+## Apps you add
 
-An app that was added after the installation has no translation, so the system carries a second, smaller translator (`rt_interp.c`, `rt_xlat.c`, `xlat_emit.c`):
+### Before the installer is made
+
+Apps you give to TenLives are translated on your Mac. If they are CFM programs, as iTunes 1.1 and the first iMovie are, they are translated together with
+Internet Explorer, by the same translator, and run just as fast (`added_apps()` in `cheetah/translate.py`). There is room for 24 MB of such code.
+
+At first they went through the smaller translator described below, and that was a mistake. It hands every calculation with fractions to an interpreter, and in
+iTunes two functions out of three have at least one instruction of that kind. On our test system, iMovie's window was still white 58 seconds after its code had
+started. Now it is complete after 8.
+
+CFM programs are started by a small program of Apple's, `LaunchCFMApp`. Ours (`cheetah/cfmlaunch`) starts the translated one. When that fails, the icon in the
+Dock bounces once and nothing else happens, so the reason goes to `/private/var/tmp/cfmlaunch.log`.
+
+### After the installation
+
+An app that was added later has no translation, so the system carries a second, smaller translator (`rt_interp.c`, `rt_xlat.c`, `xlat_emit.c`):
 
 1. An interpreter runs any PowerPC code at once, slowly.
 2. A thread in the background turns every function the interpreter has reached into Intel code. The app uses it as soon as it is there.
@@ -191,7 +208,7 @@ used ahead of time. It can't find everything, and the interpreter runs the rest.
 ## The kernel
 
 The disc's kernel is xnu-124.8. The nearest version Apple published is xnu-124.7. It has Intel support in it, from NeXTSTEP and from Darwin, but no Mac OS X
-that Apple sold at the time used it. We compile it with today's clang. The changes are in `patches/xnu-124.7`: 687 files, most of them drivers.
+that Apple sold at the time used it. We compile it with today's clang. The changes are in `patches/xnu-124.7`: 688 files, most of them drivers.
 
 ### Old bugs
 
@@ -205,6 +222,11 @@ Compiling it was not enough. Some of what we found in the Intel half:
 - A loop that measures short delays divided by zero on fast processors.
 - Reading the time meant asking the timer chip, which took about 2 µs. Internet Explorer asked some 40,000 times a second while it loaded a page. The kernel now
   uses the processor's own counter.
+- Two power failures in a row could damage a disk. After the first one, the check at startup repairs the disk and marks it as properly unmounted. The kernel read
+  that mark back in and left it on the disk while the disk was in use. After the second failure the check saw the mark and skipped the disk, the list of free
+  space was out of date, and new files were written over old ones. `hfs_reload()` now takes the mark away again.
+- `sysctl` lets only one program in at a time. Our AirPort commands go through it, and joining a network can take 30 seconds. Until it was done, every other
+  program that asked the kernel for anything this way stood still, and the whole Mac showed the beach ball. The AirPort commands no longer take that lock.
 
 ### Drivers
 
@@ -215,7 +237,7 @@ Compiling it was not enough. Some of what we found in the Intel half:
 | USB | EHCI, UHCI, OHCI and xHCI controllers, hubs, disks, keyboards, mice, Apple's multi-touch trackpads |
 | Disks | AHCI (SATA), NVMe, IDE, GPT partitions, disk images, FireWire disks |
 | Sound | Intel HDA, below Apple's own IOAudioFamily |
-| Wi-Fi | Atheros and some Broadcom cards with OpenBSD's drivers, other Broadcom cards with Linux's b43 |
+| Wi-Fi | Atheros and some Broadcom cards with OpenBSD's drivers, other Broadcom cards with Linux's b43. The BCM4360 and BCM4352 use 2.4 and 5 GHz |
 | Ethernet | Broadcom, with OpenBSD's driver |
 
 Most of ours don't use interrupts. They look at the hardware at short intervals, because the kernel doesn't know how a modern Mac's interrupt lines are
@@ -227,6 +249,15 @@ password into a WEP key. A hook in the function that joins a network passes the 
 
 One Wi-Fi bug looked like a bad password: the Mac logged in 650 times in two minutes. The network had two access points on one channel. Each time the Mac logged
 in at one, the other said goodbye to it, and OpenBSD's code obeyed a goodbye from any access point.
+
+Another one looked the same and wasn't our bug at all. A 2015 MacBook Air found a network and never got in. Its log showed that the router had received most
+of the requests and that every answer was "unspecified failure". A phone's hotspot let the same Mac in. Some routers want a Mac that can use 5 GHz to do so, and
+ours only offered 2.4 GHz. We can't look into the router, so that reason is a guess, but these things changed:
+
+- The card searches both bands. If a network is on both, 5 GHz is tried first, and after a refusal the other band.
+- Radar uses some of the 5 GHz channels as well. There the card only listens, until it has heard a base station.
+- A base station is asked up to ten more times, 0.3 seconds apart, because some ignore the first requests.
+- After three failed logins the card rests for 30 seconds. Before, it kept changing channels for as long as the network refused it.
 
 ### The screen
 
@@ -277,19 +308,43 @@ This is slower than a real browser, big web apps mostly don't work, and pages ca
 
 ## Making the installer
 
-The app runs `cheetah/release/build_release.py`. It reads the disc, joins the kernel and the drivers, translates everything, and packs the result: 1,687 files,
-1.12 GB, of which 644 are translated programs. With the downloads and the welcome film, this takes 53 seconds and at most 389 MB of memory on an M4. We aim for
-under two minutes on Apple silicon, five on Intel, and 512 MB on both.
+The app runs `cheetah/release/build_release.py`. It reads the disc, joins the kernel and the drivers, translates everything, and packs the result: without added
+apps about 1,700 files, 1.1 GB, of which 644 are translated programs. With the downloads and the welcome film, this took 53 seconds and at most 389 MB of memory
+on 25 December. We aim for under two minutes on Apple silicon, five on Intel, and 512 MB on both.
+
+### Packing
+
+The files were packed with LZMA first, which makes them small and takes a lot of work: 48 seconds with two slow processor cores. Now it is LZ4, one second for the
+same files. The archive grew from 610 to 827 MB, which costs about 7 seconds when it is written to a USB 2.0 drive. macOS has LZ4 built in, and for Cheetah
+`tlinstall.c` has its own unpacker. It is about 20 lines long, and we fed it 954 damaged pieces to see that it never leaves its buffers.
+
+Every file is read once. It is packed, and its checksum is made, in the same go.
+
+### Building on Big Sur
+
+The same tools don't do the same thing on every macOS. Two of them cost us a morning:
+
+- `xattr` is a compiled program on macOS 27 and a Python script on Big Sur, where starting it takes a quarter of a second. We started it once for every file of an
+  added app, and the packing stood still for over nine minutes. Now the build asks the system directly.
+- `sips` turns a PDF into a picture. On macOS 27 it uses 72 dots per inch, on Big Sur 150. The pictures for the volume and brightness display came out twice as big,
+  and the kernel refused them. `tools/lionart/lion_art.py` now draws them itself.
+
+### Licences
 
 The kernel is joined on your Mac for a legal reason: Apple's licence and the GPL of the Linux drivers don't allow one finished program with both in it to be
 passed on. [NOTICE.md](../NOTICE.md) has the details.
 
+### Installing
+
 The installer is Apple's own, translated. It installs Apple's packages from your disc. After that, our `tlinstall` puts the translated programs in place and
-compares about 33,000 files, folders and links with the lists in Apple's packages.
+compares about 33,000 files, folders and links with the lists in Apple's packages. `tlinstall TARGET ARCHIVE --check` does only the comparison and changes
+nothing, which shows whether files on an installed Mac are damaged.
 
 Two old rules got in the way. Apple's Installer greyed out every internal disk above 8 GB, because our kernel had told it that it was running on a beige Power
 Mac G3, whose firmware can't start from anything beyond that. And Mac OS X ignores who owns the files on an external disk, so an installation on a USB drive
 came out with every file belonging to nobody. The installer now switches that on first.
+
+### The welcome film
 
 Enlarging the welcome film is optional. Two small neural networks, made for this one film, enlarge it from 400×300 to 800×600 and double its frame rate. They
 run on your Mac, on the film from your disc.
