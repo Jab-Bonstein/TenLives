@@ -60,7 +60,8 @@ typedef struct {
     EFI_STATUS (*SetWatchdogTimer)(UINTN, uint64_t, UINTN, CHAR16 *);
     EFI_STATUS (*ConnectController)(EFI_HANDLE Controller, EFI_HANDLE *Drivers, void *RemainingPath, uint8_t Recursive);
     EFI_STATUS (*DisconnectController)(EFI_HANDLE Controller, EFI_HANDLE Driver, EFI_HANDLE Child);
-    void *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
+    EFI_STATUS (*OpenProtocol)(EFI_HANDLE, EFI_GUID *, void **, EFI_HANDLE Agent, EFI_HANDLE Controller, uint32_t Attributes);
+    void *CloseProtocol, *OpenProtocolInformation;
     EFI_STATUS (*ProtocolsPerHandle)(EFI_HANDLE, EFI_GUID ***Protocols, UINTN *Count);
     EFI_STATUS (*LocateHandleBuffer)(uint32_t SearchType, EFI_GUID *Proto, void *Key, UINTN *N, EFI_HANDLE **Buf);
     EFI_STATUS (*LocateProtocol)(EFI_GUID *, void *Registration, void **Interface);

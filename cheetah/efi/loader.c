@@ -64,6 +64,14 @@ static void halt(const char *why) { talk(); puts16("\nCheetah loader: "); puts16
 
 /* ---------------------------------------------------------------- files */
 static EFI_FILE *root;
+/* A volume's files, from the firmware itself. OpenCore (and so every Mac with OpenCore Legacy Patcher) puts itself in front of HandleProtocol,
+ * looks into each file with "kernel" in its name and says "not found" when a 64-bit program like this one opens a 32-bit kernel.
+ * It leaves OpenProtocol alone. (TL-20261228-77D4) */
+static EFI_HANDLE me_image;
+static EFI_SIMPLE_FS *files_of(EFI_HANDLE h) {
+    EFI_SIMPLE_FS *fs = 0; if (!EFI_ERROR(BS->OpenProtocol(h, &SFS_GUID, (void **)&fs, me_image, 0, 2 /* GET_PROTOCOL */)) && fs) return fs;
+    fs = 0; return EFI_ERROR(BS->HandleProtocol(h, &SFS_GUID, (void **)&fs)) ? 0 : fs;
+}
 static void *read_file(const CHAR16 *path, UINTN *size) {
     EFI_FILE *f; if (EFI_ERROR(root->Open(root, &f, path, EFI_FILE_MODE_READ, 0))) return 0;
     UINTN cap = 1 << 20, n = 0; uint8_t *buf = 0;
@@ -320,7 +328,7 @@ static EFI_HANDLE part_of(EFI_HANDLE self, uint32_t part) {	/* partition "part" 
     return 0;
 }
 static EFI_FILE *volume_of(EFI_HANDLE h) {
-    EFI_SIMPLE_FS *fs = 0; EFI_FILE *r = 0; return h && !EFI_ERROR(BS->HandleProtocol(h, &SFS_GUID, (void **)&fs)) && fs && !EFI_ERROR(fs->OpenVolume(fs, &r)) ? r : 0;
+    EFI_SIMPLE_FS *fs = h ? files_of(h) : 0; EFI_FILE *r = 0; return fs && !EFI_ERROR(fs->OpenVolume(fs, &r)) ? r : 0;
 }
 /* The Mac OS X on partition "part" is in the Mac's start-up menu itself, if the firmware can read that partition. */
 static int starts_itself(EFI_HANDLE self, uint32_t part) {
@@ -564,13 +572,13 @@ static void acpi_power(void)
 }
 
 EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
-    ST = st; BS = st->BootServices;
+    ST = st; BS = st->BootServices; me_image = image;
     BS->SetWatchdogTimer(0, 0, 0, 0);
     if (EFI_ERROR(BS->LocateProtocol(&CONCTL_GUID, 0, (void **)&conctl))) conctl = 0;
 
     EFI_LOADED_IMAGE *li; EFI_SIMPLE_FS *fs;
     if (EFI_ERROR(BS->HandleProtocol(image, &LIMG_GUID, (void **)&li)) ||
-        EFI_ERROR(BS->HandleProtocol(li->DeviceHandle, &SFS_GUID, (void **)&fs)) ||
+        !(fs = files_of(li->DeviceHandle)) ||
         EFI_ERROR(fs->OpenVolume(fs, &root))) halt("cannot open the boot partition");
 
     UINTN cn = 0; char *cfg = read_file(L"\\cheetah\\boot.txt", &cn);
@@ -617,7 +625,7 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     UINTN kn = 0; uint8_t *kfile = read_file(kpath, &kn);
     if (!kfile) { puts16("\n"); puts16("kernel file not found, using \\cheetah\\mach_kernel\n");
                   kfile = read_file(L"\\cheetah\\mach_kernel", &kn); }
-    if (!kfile) halt("\\cheetah\\mach_kernel not found");
+    if (!kfile) halt("\\cheetah\\mach_kernel not found\nTurn the Mac off, then hold Option while it starts and choose this disk in the Mac's own menu.");
     const uint8_t *k = macho_slice(kfile, kn);
     if (!k || !parse_kernel(k)) halt("mach_kernel is not an i386 Mach-O kernel");
     puts16("kernel "); puthex(klow); puts16("-"); puthex(khigh); puts16(" entry "); puthex(kentry); puts16("\n");
