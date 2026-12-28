@@ -287,6 +287,11 @@ Memory above 4 GB is used as a cache for the disk and for swapping. A 32-bit ker
 It also tells the kernel which volume to start from. It uses values from the volume's header for that, because the kernel numbers disks in the order it finds
 them.
 
+Version 1.0 didn't start on Macs with OpenCore Legacy Patcher when Cheetah was chosen in OpenCore's menu. It said that `mach_kernel` was not found, and the file
+was there. OpenCore puts itself between a boot loader and the firmware's `HandleProtocol`, and looks into every file with "kernel" in its name. Our loader is a
+64-bit program, so OpenCore expected a 64-bit kernel, found a 32-bit one, and answered "not found". Since 1.0.1 the loader gets the volume with `OpenProtocol`,
+which OpenCore leaves alone. Apple's own start-up menu (Option key) never had the problem, because OpenCore isn't running then.
+
 ## Today's web in Internet Explorer 5
 
 Internet Explorer 5 knows HTML 4 and a little CSS, and none of its encryption is accepted by websites any more. WebBridge (`webbridge/`) is a proxy that runs on
