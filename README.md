@@ -60,6 +60,7 @@ TenLives isn't signed, so macOS asks before opening it the first time: open **Sy
 |---|---|
 | ✅ | Starting from USB and from internal disks |
 | ✅ | Built-in screen, keyboard and trackpad, with two-finger scrolling (Multitouch) |
+| ✅ | Retina screens, with everything at its normal size (only tested on a virtual Mac so far) |
 | ✅ | Sound from the built-in speakers |
 | ✅ | Wi-Fi, with the original AirPort menu |
 | ✅ | Ethernet |
