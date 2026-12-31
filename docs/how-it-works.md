@@ -239,6 +239,7 @@ Compiling it was not enough. Some of what we found in the Intel half:
 | Sound | Intel HDA, below Apple's own IOAudioFamily |
 | Wi-Fi | Atheros and some Broadcom cards with OpenBSD's drivers, other Broadcom cards with Linux's b43. The BCM4360 and BCM4352 use 2.4 and 5 GHz |
 | Ethernet | Broadcom, with OpenBSD's driver |
+| Keyboards and trackpads on SPI | On the MacBooks and MacBook Pros from 2015 to 2017 they aren't USB devices. Written after Linux's applespi. So far it has only run against a simulated keyboard, not on such a Mac |
 
 Most of ours don't use interrupts. They look at the hardware at short intervals, because the kernel doesn't know how a modern Mac's interrupt lines are
 connected. A USB keyboard tells the system that it is an Apple keyboard on the ADB port. With PC key codes, keys arrived in the text field and no letters came
@@ -265,6 +266,11 @@ Programs draw pixels with the PowerPC's byte order, and the graphics chip wants 
 About 60 times a second, a kernel thread looks at which pages of it were written to (the processor marks them), and copies the changed pixels to the screen with
 their bytes turned around. The graphics chip does nothing but show the picture. That is why there is no acceleration.
 
+A Retina screen has twice as many pixels in each direction, and 10.0 knows nothing of that: on a 13-inch MacBook Pro everything came out at half its size. There
+the loader reports half the width and half the height, and the copying thread writes each pixel as a square of four. The kernel's text screen does the same with
+its letters. The loader goes by the sizes that Apple built in, from the 12-inch MacBook's 2304 x 1440 up to 5120 x 2880, and treats a 4K display the same way. A
+line `retina=0` or `retina=1` in `boot.txt` decides for any other screen.
+
 ### Memory
 
 This kernel wants its physical memory as one piece, mapped one to one, and has room for 512 MB of it. Programs can use more: the boot loader gives them the
@@ -286,6 +292,10 @@ Memory above 4 GB is used as a cache for the disk and for swapping. A 32-bit ker
 
 It also tells the kernel which volume to start from. It uses values from the volume's header for that, because the kernel numbers disks in the order it finds
 them.
+
+If that volume doesn't turn up, the kernel says so, lists the disks it sees, and goes on as soon as the volume is there. Up to version 1.0.1 it gave up after 45
+seconds and took the second partition of the first disk, on most Macs a part of the internal one. It couldn't use that, so it asked the network for a start disk,
+and `bootp: sending request` went on for ever.
 
 Version 1.0 didn't start on Macs with OpenCore Legacy Patcher when Cheetah was chosen in OpenCore's menu. It said that `mach_kernel` was not found, and the file
 was there. OpenCore puts itself between a boot loader and the firmware's `HandleProtocol`, and looks into every file with "kernel" in its name. Our loader is a
@@ -348,6 +358,15 @@ nothing, which shows whether files on an installed Mac are damaged.
 Two old rules got in the way. Apple's Installer greyed out every internal disk above 8 GB, because our kernel had told it that it was running on a beige Power
 Mac G3, whose firmware can't start from anything beyond that. And Mac OS X ignores who owns the files on an external disk, so an installation on a USB drive
 came out with every file belonging to nobody. The installer now switches that on first.
+
+### Disks of a newer Mac OS X
+
+At every start Apple's `autodiskmount` asks `fsck_hfs -q` about each Mac OS Extended volume. If a volume wasn't shut down cleanly, it runs `fsck_hfs -y` on it and
+answers no other program until that is finished. In a test with 300,000 files, Disk Utility waited 43 seconds for the first answer, on a fast disk, with an empty list and the spinning wheel.
+
+The repair is also wrong for such disks. The program is from 2001, before journaling, and it takes some of what newer systems write for damage. A disk that today's
+`fsck_hfs` called OK had faults afterwards. Versions 1.0 and 1.0.1 did this. Now the quick check calls a journaled volume clean, so nothing is repaired. The kernel
+still refuses to mount it, and the newer system puts it right the next time it starts. Disk Utility can still erase it.
 
 ### The welcome film
 
