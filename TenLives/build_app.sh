@@ -22,6 +22,7 @@ cat > $A/Contents/Info.plist <<P
 <key>CFBundleShortVersionString</key><string>$VER</string><key>CFBundleVersion</key><string>1</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundleIconName</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string><key>LSApplicationCategoryType</key><string>public.app-category.utilities</string><key>NSHumanReadableCopyright</key><string>Every Mac OS, on every Intel Mac.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string><key>NSHighResolutionCapable</key><true/>
+<key>NSRemovableVolumesUsageDescription</key><string>TenLives writes the installer to the disk you chose.</string>
 </dict></plist>
 P
 xattr -cr $A; codesign -f -s - $A/Contents/Frameworks/*.dylib 2>/dev/null; codesign -f -s - $A 2>/dev/null; codesign --verify --strict $A; rm -rf $W
