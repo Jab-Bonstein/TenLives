@@ -6861,10 +6861,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..9ac8ca3
+index 0000000..3c31373
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3171 @@
+@@ -0,0 +1,3172 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -7339,18 +7339,19 @@ index 0000000..9ac8ca3
 +void AppleCheetahUSBMouse::raw(const UInt8 *d, UInt32 n)
 +{
 +    const struct tptype *t = &tpTypes[tp];
-+    { static int said; if (said++ < 20 && (n < t->hdr || (n - t->hdr - t->delta) % t->fsize)) USBLOG("tp: %u-byte report does not fit layout %d\n", (unsigned)n, tp); }
++    { static int said; if (said++ < 20 && (n < t->hdr || (n - t->hdr) % t->fsize)) USBLOG("tp: %u-byte report does not fit layout %d\n", (unsigned)n, tp); }
 +    if (n < t->hdr) return;
-+    if ((n - t->hdr - t->delta) % t->fsize) {		/* not this layout: find the one that fits */
++    /* a report is the header and whole finger blocks; delta is where the finger sits inside its block (Wellspring 9: 2) */
++    if ((n - t->hdr) % t->fsize) {		/* not this layout: find the one that fits */
 +        for (int k = 2; k <= 4; k++)
-+            if (n >= tpTypes[k].hdr + tpTypes[k].delta && !((n - tpTypes[k].hdr - tpTypes[k].delta) % tpTypes[k].fsize)) {
++            if (n >= tpTypes[k].hdr && !((n - tpTypes[k].hdr) % tpTypes[k].fsize)) {
 +                static int said; if (said++ < 3) USBLOG("trackpad: %u-byte report fits layout %d, not %d\n", (unsigned)n, k, tp);
 +                tp = k; t = &tpTypes[k]; break;
 +            }
-+        if ((n - t->hdr - t->delta) % t->fsize) return;
++        if ((n - t->hdr) % t->fsize) return;
 +    }
 +    SInt32 x[8], y[8]; int nf = 0;
-+    for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n && nf < 8; o += t->fsize) {
++    for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n + t->delta && nf < 8; o += t->fsize) {
 +        const UInt8 *f = d + o;
 +        SInt16 touch = (SInt16)(f[16] | f[17] << 8);		/* touch_major */
 +        if (touch <= 0) continue;
@@ -7367,7 +7368,7 @@ index 0000000..9ac8ca3
 +            hx[k] = 0;
 +            USBLOG("tp %u bytes layout %d btn %02x fingers %d: %s\n", (unsigned)n, tp, bb, nf, hx);
 +            int fi = 0;
-+            for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n && fi < 4; o += t->fsize, fi++) {
++            for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n + t->delta && fi < 4; o += t->fsize, fi++) {
 +                const UInt8 *f = d + o;
 +                #define W(i) (SInt16)(f[2 * (i)] | f[2 * (i) + 1] << 8)
 +                USBLOG("tp   finger %d: origin %d x %d y %d rx %d ry %d tool %d/%d orient %d touch %d/%d %d %d press %d multi %d\n",
@@ -7488,7 +7489,7 @@ index 0000000..9ac8ca3
 +    if (tp && tp <= 4 && n > 8) {
 +        const struct tptype *t = &tpTypes[tp];
 +        if (t->button && n > t->button && (d[t->button] & 1)) return true;
-+        for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n; o += t->fsize)
++        for (UInt32 o = t->hdr + t->delta; o + t->fsize <= n + t->delta; o += t->fsize)
 +            if ((SInt16)(d[o + 16] | d[o + 17] << 8) > 0) return true;
 +        return false;
 +    }
@@ -10038,7 +10039,7 @@ index 0000000..9ac8ca3
 +}
 diff --git a/iokit/Drivers/usb/CheetahInput.inc b/iokit/Drivers/usb/CheetahInput.inc
 new file mode 100644
-index 0000000..aa59f6b
+index 0000000..0722fce
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahInput.inc
 @@ -0,0 +1,603 @@
@@ -10600,7 +10601,7 @@ index 0000000..aa59f6b
 +}
 +
 +/* ================================================================== Apple multitouch trackpads */
-+/* report layouts: header bytes, finger block bytes, offset to the first finger, button byte; 0 = no raw mode */
++/* report layouts: header bytes, finger block bytes, offset of the finger in its block, button byte; 0 = no raw mode */
 +struct tptype { UInt16 hdr, fsize, delta, button; UInt16 msgSize, msgVal, msgIdx, swIdx; UInt8 on; };
 +static const struct tptype tpTypes[5] = {
 +    { 0, 0, 0, 0, 0, 0, 0, 0, 0 },
