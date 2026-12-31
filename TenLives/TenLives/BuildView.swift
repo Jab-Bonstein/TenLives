@@ -24,6 +24,9 @@ struct BuildView: View {
 
     private var failed: PipelineStep? { run.state == .failed ? run.stages.steps.first { $0.state == "failed" } : nil }
 
+    /// macOS keeps the disk from this app (write_disk.py's PRIVACY): only the user can change that
+    private var blocked: Bool { failed?.detail.contains("Full Disk Access") ?? false }
+
     /// what went wrong, when no step says it itself
     private var problem: String? {
         guard run.state == .failed, failed?.detail.isEmpty ?? true else { return nil }
@@ -68,6 +71,9 @@ struct BuildView: View {
                     ProminentButton("Continue", action: onContinue)
                 case .idle, .stopped, .failed:
                     BackButton(action: onBack)
+                    if blocked {
+                        Button("Open Privacy Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }.controlSize(.large)
+                    }
                     ProminentButton(run.state == .idle ? "Create…" : run.state == .stopped ? "Continue…" : "Try Again…") { confirming = true }.disabled(!ready || there == nil)
                 }
             }
