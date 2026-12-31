@@ -109,7 +109,7 @@ try:
     # disk arbitration waits 3 s, not 15, for programs that do not answer: Disk Utility gives up on an unmount after 10 (Dec 13)
     adm = open("sysroot/cheetah-10.0.3/sbin/autodiskmount", "rb").read()[41100:41132]
     if bytes.fromhex("3bc00bb8") not in adm or adm not in open(B + "/recomp/i386/autodiskmount", "rb").read(): sys.exit("autodiskmount has lost its shorter wait (installer_patches.json)")
-    put(LIBS, "/System/Library/CheetahX86/libs.img", 0o644); put(B + "/mach_kernel.power96", "/mach_kernel", 0o644)
+    put(LIBS, "/System/Library/CheetahX86/libs.img", 0o644); put(B + "/mach_kernel.power97", "/mach_kernel", 0o644)
     print(f"{prog} Intel programs for the installer")
 
     # ------------------------------------------------------------ small changes to Apple's programs and scripts
@@ -157,7 +157,7 @@ try:
     rep = json.load(open(B + "/system/report.json"))
     if rep["dev"] and not DEV: sys.exit("the packed system has the remote control in it: run stage_system.py without --dev for a release")
     put(B + "/system/system.tlz", X + "/system.tlz", 0o644); put(B + "/tools/tlinstall", X + "/tlinstall"); put(B + "/tools/tlbless", X + "/tlbless"); put(B + "/menus/tenlives-menus", X + "/tlwindow")
-    put(B + "/remote/fatput", X + "/fatput"); put(B + "/efi/BOOTX64.EFI", X + "/boot/boot.efi", 0o644); put(B + "/mach_kernel.power96", X + "/boot/mach_kernel", 0o644)
+    put(B + "/remote/fatput", X + "/fatput"); put(B + "/efi/BOOTX64.EFI", X + "/boot/boot.efi", 0o644); put(B + "/mach_kernel.power97", X + "/boot/mach_kernel", 0o644)
     for f in ("cheetah.icns", "label.font"): put("cheetah/assets/boot/" + f, X + "/boot/" + f, 0o644)		# the new system in the Mac's start-up menu
     text(X + "/boot/version", re.search(r"mach_kernel\.(power\d+)", open(__file__).read()).group(1) + "\n", 0o644)	# what disk-update.sh compares
     if DEV: text(X + "/disk-update.sh", open("cheetah/release/files/disk-update.sh").read())
@@ -182,6 +182,6 @@ finally:
         c = run("fsck_hfs", "-fn", ddev.replace("/dev/disk", "/dev/rdisk")); detach(ddev); good = "appears to be OK" in c.stdout + c.stderr
         print("volume check:", "appears to be OK" if good else (c.stdout + c.stderr)[-600:])
 if not good: sys.exit("the new volume has errors")
-n = start_volume.make(os.path.dirname(OUT) + "/start.fat", B + "/efi/BOOTX64.EFI", B + "/mach_kernel.power96", "build/wifi/firmware", opt("--name", start_volume.NAME)); print(f"start volume: {n} files")
+n = start_volume.make(os.path.dirname(OUT) + "/start.fat", B + "/efi/BOOTX64.EFI", B + "/mach_kernel.power97", "build/wifi/firmware", opt("--name", start_volume.NAME)); print(f"start volume: {n} files")
 os.rename(OUT + ".tmp", OUT); uid = int(os.environ.get("SUDO_UID", 0)); uid and os.chown(OUT, uid, int(os.environ.get("SUDO_GID", 20)))
 print(f"installer volume: {OUT}{' (TEST BUILD with remote control)' if DEV else ''}")

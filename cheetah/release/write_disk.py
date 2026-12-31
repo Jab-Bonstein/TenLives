@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Makes a TenLives disk out of the finished installer: ERASES the whole disk it is given. Run as administrator (macOS asks once).
+"""Makes a TenLives disk out of the finished installer: ERASES the whole disk it is given. Run as administrator (macOS asks once), or with --ask.
 
-  write_disk.py diskN "Media Name" SIZE_IN_BYTES installerOnly|startup [--with PID] [--virtual [--slow=MB_A_SECOND]]
+  write_disk.py diskN "Media Name" SIZE_IN_BYTES installerOnly|startup [--with PID] [--ask] [--virtual [--slow=MB_A_SECOND]]
+--ask: not as administrator. For Macs that keep disks from every program, administrators included ("Operation not permitted", TenLives issue 3): macOS's own authopen
+opens the disk, after macOS has asked for the password and whether TenLives may use removable volumes. That happens at once, so the disk is unmounted from then on.
 --with: started by the build (build_release.py, that PID) when it begins, so the password is asked for before anyone walks away. It looks at the disk, says
 "ready", and touches nothing until build/write-control says "go". It stands still while the build is paused and ends when that says "stop" or the build is gone.
 name and size have to be exactly what macOS says about diskN right now, so a disk that was swapped or renumbered is never touched.
@@ -17,7 +19,7 @@ The partition table comes last: a disk that was unplugged too early is an empty 
 Refused: internal disks, the disk this Mac started from or this project is on, disk images (but for tests: --virtual), disks that are too small.
 Progress: build/write-progress.json: {"phase": ready, prepare, write, check, eject, done or failed, "f": how much of it, "detail", "read": MB/s it reads, "plan": [seconds to write,
 to check, MB/s it writes], as measured while it was prepared}."""
-import contextlib, json, os, plistlib, re, struct, subprocess, sys, tempfile, time, unicodedata
+import contextlib, ctypes, errno, json, os, plistlib, re, signal, socket, struct, subprocess, sys, tempfile, time, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import fastwrite, start_volume
@@ -26,6 +28,9 @@ MB = 1 << 20; ONE, TWO = start_volume.BEGINS, 192 * MB; CHECK = 10; OWNER = os.s
 T0 = time.time(); CONTROL = "build/write-control"; WITH = int(sys.argv[sys.argv.index("--with") + 1]) if "--with" in sys.argv else 0
 now = ["prepare", 0.0, ""]; began = [T0]; reads = [0]; plan = []
 class Halt(Exception): pass
+ASK = "--ask" in sys.argv; held = None			# the open disk, when macOS opened it for us
+away = False			# unmounted by us, and nothing is written yet
+PRIVACY = "macOS doesn’t let TenLives write to this disk. Turn on TenLives under Full Disk Access in the privacy settings, then try again."
 
 def show(phase, f=0.0, detail=""):
     t = time.time(); new = phase != now[0]; now[:] = [phase, f, detail]
@@ -46,8 +51,46 @@ def follow(until_go=False):
         if age < 3 and (word == "go" or not until_go): return			# (it touches that file four times a second)
         time.sleep(0.2)
 
-def die(why): print("write_disk:", why, flush=True); show("failed", 0, why); sys.exit(1)
 def run(*a): return subprocess.run(a, capture_output=True, text=True)
+def die(why):
+    print("write_disk:", why, flush=True)
+    if away:							# as it was: back in the Finder
+        if held is not None: os.close(held)
+        run("diskutil", "mountDisk", DISK)
+    show("failed", 0, why); sys.exit(1)
+def unmount(*how):
+    global away
+    for _ in range(20):
+        if not run("diskutil", "unmountDisk", *how, DISK).returncode: away = True; return
+        time.sleep(0.5)
+    die("The disk is in use by another app. Close everything that is open on it and try again.")
+
+# macOS's authopen opens the disk for us (man authopen): it wants the right to this one file, and hands the open file back through a socket
+class Item(ctypes.Structure): _fields_ = [("name", ctypes.c_char_p), ("n", ctypes.c_size_t), ("value", ctypes.c_char_p), ("flags", ctypes.c_uint32)]
+class Items(ctypes.Structure): _fields_ = [("count", ctypes.c_uint32), ("items", ctypes.POINTER(Item))]
+def permission(path, words):
+    """the administrator's password, in macOS's own window -> that permission in 32 bytes, or None when Cancel was pressed"""
+    sec = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security"); ref = ctypes.c_void_p(); form = ctypes.create_string_buffer(32); w = words.encode()
+    right = Items(1, ctypes.pointer(Item(b"sys.openfile.readwrite." + path.encode(), 0, None, 0))); prompt = Items(1, ctypes.pointer(Item(b"prompt", len(w), w, 0)))
+    r = sec.AuthorizationCreate(ctypes.byref(right), ctypes.byref(prompt), 1 | 2 | 16, ctypes.byref(ref))			# may ask, extend, beforehand
+    if r == -60006: return None
+    if r or sec.AuthorizationMakeExternalForm(ref, form): die(f"macOS did not give the permission to write to this disk ({r}).")
+    return form.raw
+def authopen(path, form):
+    ours, its = socket.socketpair(); p = subprocess.Popen(["/usr/libexec/authopen", "-stdoutpipe", "-extauth", "-o", str(os.O_RDWR), path], stdin=subprocess.PIPE, stdout=its, stderr=subprocess.PIPE); its.close()
+    with contextlib.suppress(OSError): p.stdin.write(form); p.stdin.flush()
+    _, got, _, _ = ours.recvmsg(16, socket.CMSG_SPACE(4)); fd = next((struct.unpack("i", d[:4])[0] for lv, ty, d in got if (lv, ty) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)), None); ours.close()
+    said = p.communicate()[1].decode(errors="replace").strip()
+    if fd is None: print("authopen:", p.returncode, said, flush=True)
+    return fd
+def ask():
+    path = "/dev/r" + DISK; form = permission(path, f"TenLives wants to erase “{NAME}” when the installer is ready, and write it to that disk.")
+    if form is None: print("Cancel was pressed (-128)", flush=True); sys.exit(1)
+    signal.signal(signal.SIGTERM, lambda *_: die("Stopped."))		# macOS may be asking now: when that is stopped, the disk comes back
+    unmount(); fd = authopen(path, form)
+    if fd is None: die(PRIVACY)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    return fd
 def must(why, *a):
     r = run(*a)
     if r.returncode: print(" ".join(a), "\n", r.stdout[-600:], r.stderr[-600:], flush=True); die(why)
@@ -60,7 +103,7 @@ def whole(path): i = info(path); return i.get("ParentWholeDisk"), [s.get("APFSPh
 
 if len(sys.argv) < 5 or sys.argv[4] not in ("installerOnly", "startup"): sys.exit(__doc__)
 DISK, NAME, SIZE, KIND = sys.argv[1].removeprefix("/dev/") if hasattr(str, "removeprefix") else sys.argv[1].replace("/dev/", ""), sys.argv[2], int(sys.argv[3]), sys.argv[4]; VIRTUAL = "--virtual" in sys.argv; SLOW = max([float(a[7:]) * 1e6 for a in sys.argv if a.startswith("--slow=")] or [0]) if VIRTUAL else 0
-if os.getuid(): sys.exit("run as administrator")
+if os.getuid() and not ASK: sys.exit("run as administrator")
 def named(o, d): return unicodedata.normalize("NFC", next((a[len(o) + 1:] for a in sys.argv if a.startswith(o + "=")), "") or d)
 CD, HD = named("--installer-name", "Mac OS X Install CD"), named("--disk-name", "Macintosh HD")			# (the installer's image has its name already: build_installer.py)
 
@@ -83,11 +126,16 @@ def look(built):
     if SIZE < least: die(f"This disk is too small: it needs {least / 1e9:.1f} GB.")
 try:
     if WITH:
-        look(False); t = time.time(); n = 0
-        with contextlib.suppress(OSError):				# how fast it is, for the time left: half a second of reading
-            fd = os.open("/dev/r" + DISK, os.O_RDONLY)
+        look(False)
+        if ASK: held = ask()
+        t = time.time(); n = 0
+        try:								# how fast it is, for the time left: half a second of reading
+            fd = os.open("/dev/r" + DISK, os.O_RDONLY) if held is None else held
             while time.time() - t < 0.5 and n < SIZE - 4 * MB: n += len(os.pread(fd, 4 * MB, n))
-            os.close(fd); reads[0] = max(1, round(min(n / (time.time() - t), SLOW or 1e12) / 1e6))
+            if held is None: os.close(fd)
+            reads[0] = max(1, round(min(n / (time.time() - t), SLOW or 1e12) / 1e6))
+        except OSError as x:
+            if x.errno == errno.EPERM: die(PRIVACY)				# better now than after the whole build
         show("ready"); follow(until_go=True)
     show("prepare", 0.05); look(True); isz = os.path.getsize(IMG)
 except Halt as x: die(str(x))
@@ -129,19 +177,19 @@ show("prepare", 0.6, "Erasing")
 mine = {DISK}			# and the disks macOS makes out of its APFS containers
 for c in plistlib.loads(subprocess.run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout or b"<plist><dict/></plist>").get("Containers", []):
     if any(re.match(DISK + "s\\d+$", p.get("DeviceIdentifier", "")) for p in c.get("PhysicalStores", [])): mine.add(c["ContainerReference"])
-for l in run("mount").stdout.splitlines():		# straight away: diskutil asks every program first and waits up to ten seconds for the answers
-    m = re.match(r"/dev/(disk\d+)(s\d+)* on (.*) \(", l)
-    if m and m[1] in mine: run("umount", "-f", m[3])
-for _ in range(20):
-    r = run("diskutil", "unmountDisk", "force", DISK)
-    if not r.returncode: break
-    time.sleep(0.5)
-else: die("The disk is in use by another app.")
+if held is None:
+    if ASK: held = ask()
+    else:
+        for l in run("mount").stdout.splitlines():		# straight away: diskutil asks every program first and waits up to ten seconds for the answers
+            m = re.match(r"/dev/(disk\d+)(s\d+)* on (.*) \(", l)
+            if m and m[1] in mine: run("umount", "-f", m[3])
+        unmount("force")
 mark("unmounted"); total = sum(w[3] for w in W)
 try:
-    fd = os.open("/dev/r" + DISK, os.O_RDWR); disk = fastwrite.Disk(fd, SLOW)
+    fd = os.open("/dev/r" + DISK, os.O_RDWR) if held is None else held; disk = fastwrite.Disk(fd, SLOW)
     def told(n): follow(); show("write", n / total, f"{n / 1e9:.1f} of {total / 1e9:.1f} GB")
     f0 = sum(w[3] for w in FIRST); hfs = [w for w in W if w[1] is src]; every = f0 + sum(w[3] for w in hfs)
+    away = False
     if WITH:			# a disk that reads fast may write slowly: the time left comes from the first part of the installer, which is written again below
         t = time.time(); show("prepare", 0.7, "Erasing"); n = disk.write(hfs, lambda n: (follow(), show("prepare", min(0.99, 0.7 + 0.3 * (time.time() - t) / 0.8), "Erasing")), 0.7); disk.flush(); speed = n / (time.time() - t)
         r = max(speed, min(1e9, reads[0] * 1e6)); plan[:] = [round(total / speed, 1), round(max(min(CHECK, every / r), (f0 + 0.25 * (every - f0)) / r) + 0.3, 1), round(speed / 1e6)]
@@ -153,7 +201,7 @@ try:
     mark("written and checked"); os.close(fd); mark("closed")
 except Halt as x: die(f"{x} The disk is not finished: it can’t be used until it is written again.")
 except fastwrite.Broken as x: die(f"The disk is not right: {x}. It is worn out or its connection is bad. Try another disk or port.")
-except OSError as x: die(f"Writing stopped ({x.strerror}). Was the disk unplugged?")
+except OSError as x: die(PRIVACY if x.errno == errno.EPERM else f"Writing stopped ({x.strerror}). Was the disk unplugged?")
 print(f"{total / 1e6:.0f} MB written in {wrote:.1f} s ({total / 1e6 / wrote:.0f} MB/s), {(a + b) / 1e6:.0f} MB read back in {checked:.1f} s ({100 * b / all_:.0f}% of the installer and all of the rest)", flush=True)
 
 # ---------------------------------------------------------------- 4. macOS has to see it as it was meant

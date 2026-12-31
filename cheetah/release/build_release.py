@@ -15,12 +15,12 @@ finished work is kept, and what was being made has a mark in build/cheetah/.unfi
 usage: build_release.py --image DISC.iso [--plan] [--only STAGE[,STAGE]]
 Progress for the app, build/release-progress.json: {"steps": [{"name", "state", "left" (seconds, or null while that is not known yet), "lane", "kept" (nothing
 to do), "label" ("8.3 MB/s"), "detail"}], "remaining" (seconds, or null), "message", "done"}. How the app makes even bars of it: evenbar.py, EvenBar.swift."""
-import argparse, contextlib, ctypes, glob, hashlib, json, os, plistlib, re, shutil, signal, struct, subprocess, sys, threading, time, urllib.request
+import argparse, contextlib, ctypes, errno, glob, hashlib, json, os, plistlib, re, shutil, signal, struct, subprocess, sys, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import evenbar
 B = "build/cheetah"; PROG = "build/release-progress.json"; LOG = B + "/build_release.log"; CD = "sysroot/cheetah-10.0.3"; FULL = CD + "-full"
-FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power96"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
+FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power97"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
 CORES = int(os.environ.get("TL_JOBS") or os.cpu_count() or 4)
 if os.uname().machine == "x86_64": CORES = min(CORES, 8)		# Intel programs need more memory each: at most 8 at once keeps the build under 512 MB
 if CORES < 10: os.environ.setdefault("TX_JOBS", str(CORES))
@@ -525,6 +525,13 @@ def do_installer(s, a):
 # ---------------------------------------------------------------- onto the disk
 class Password(Exception): pass			# Cancel was pressed
 
+def kept_from_us(disk):
+    """macOS lets no program write to this disk, not even an administrator's (its privacy protection). Everyone gets that answer, before any password:
+    where disks are not protected like this, it is "Permission denied" (EACCES) instead."""
+    try: os.close(os.open("/dev/r" + disk.replace("/dev/", ""), os.O_RDWR))
+    except OSError as x: return x.errno == errno.EPERM
+    return False
+
 class Disk:
     """write_disk.py, which runs as administrator beside the build. It is started first, so macOS asks for the password while someone is there."""
     def __init__(self, args): self.args = args; self.p = None; self.known = False; self.file = "build/write-control"; self.prog = "build/write-progress.json"; self.word = ""
@@ -540,10 +547,17 @@ class Disk:
             with open(self.prog) as f: return json.load(f)
         except (OSError, ValueError): return {"phase": "", "f": 0, "detail": ""}
     def start(self):
+        kept = kept_from_us(self.args[0])
+        try: self.open(kept)
+        except Failure as x:
+            if kept or "Full Disk Access" not in str(x): raise
+            self.open(True)				# we would be let in, but administrators' programs aren't
+    def open(self, ask):
         global message
         with contextlib.suppress(OSError): os.unlink(self.prog)
         self.say("wait"); cmd = ["/usr/bin/python3", "-I", ROOT + "/cheetah/release/write_disk.py"] + self.args + ["--with", str(os.getpid())]; self.err = open(B + "/write_disk.log", "w+")
-        if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0: cmd = ["sudo", "-n"] + cmd
+        if ask: message = "Waiting for your permission"; cmd += ["--ask"]; log("[prepare] macOS protects this disk: asking for permission")
+        elif subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0: cmd = ["sudo", "-n"] + cmd
         else:						# macOS's own password window
             message = "Waiting for your password"; q = lambda t: '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'; import shlex
             cmd = ["osascript", "-e", f"do shell script {q(' '.join(map(shlex.quote, cmd)) + ' 2>&1')} with prompt {q(f'TenLives wants to erase “{self.args[1]}” when the installer is ready, and write it to that disk.')} with administrator privileges"]
