@@ -222,6 +222,7 @@ static char ent_label[MAXENT][64], ent_args[MAXENT][160];
 static int nent, timeout_s = 5; static uint32_t own_part;
 static uint32_t want_w, want_h;		/* boot.txt mode=WxH: preferred graphics mode */
 static int window1024;
+static int want_retina = -1;		/* boot.txt retina=0 or 1; otherwise the loader decides (retina()) */
 static int show_bars;			/* boot.txt debug=1: progress bars instead of the Happy Mac */			/* boot.txt window=1024x768: centered 1024x768 instead of full screen */
 static void parse_cfg(const char *t, UINTN n) {
     UINTN i = 0;
@@ -239,6 +240,8 @@ static void parse_cfg(const char *t, UINTN n) {
                 own_part = t[i + 4] >= '1' && t[i + 4] <= '9' ? (uint32_t)(t[i + 4] - '0') : 0;
             } else if (e - i > 7 && t[i] == 'w' && t[i + 1] == 'i' && t[i + 6] == '=') {	/* window=... */
                 window1024 = 1;
+            } else if (e - i > 7 && t[i] == 'r' && t[i + 1] == 'e' && t[i + 6] == '=') {	/* retina=0 */
+                want_retina = t[i + 7] == '1';
             } else if (e - i > 5 && t[i] == 'm' && t[i + 1] == 'o' && t[i + 4] == '=') {	/* mode=WxH */
                 UINTN k = i + 5; want_w = 0; want_h = 0;
                 while (k < e && t[k] >= '0' && t[k] <= '9') want_w = want_w * 10 + t[k++] - '0';
@@ -355,17 +358,27 @@ static void find_root(EFI_HANDLE self, const char *args) {
 /* ---------------------------------------------------------------- graphics */
 #include "happyslot.h"
 static uint32_t fb_base, fb_w, fb_h, fb_rowbytes;
+/* The screens Apple calls Retina (12-inch MacBook 2304x1440, 13-inch 2560x1600, 15-inch 2880x1800, iMac 4096x2304 and 5120x2880) and 4K ones.
+ * Not 2560x1440: the 27-inch iMacs and displays before Retina. boot.txt: retina=0 or retina=1 decides instead. */
+static int retina(void) {
+    if (want_retina >= 0) return want_retina && fb_w >= 2048 && fb_h >= 1200;
+    return fb_w >= 2304 && fb_h >= 1440 && !(fb_w == 2560 && fb_h == 1440);
+}
+
 static void pick_mode(void) {
     EFI_GOP *gop = 0;
     if (EFI_ERROR(BS->HandleProtocol(ST->ConsoleOutHandle, &GOP_GUID, (void **)&gop)) || !gop)
         if (EFI_ERROR(BS->LocateProtocol(&GOP_GUID, 0, (void **)&gop)) || !gop) halt("no graphics (GOP)");
     int best = -1; uint32_t bestscore = 0;
+    fb_w = gop->Mode->Info->HorizontalResolution; fb_h = gop->Mode->Info->VerticalResolution;
+    int now = retina() ? (int)gop->Mode->Mode : -1;	/* the firmware shows a Retina screen's own size: keep that one, also when smaller ones are offered */
     for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
         UINTN sz; EFI_GOP_MODE_INFO *mi;
         if (EFI_ERROR(gop->QueryMode(gop, m, &sz, &mi))) continue;
         if (mi->PixelFormat != 1 && mi->PixelFormat != 0) continue;	/* BGRX / RGBX 32 bpp only */
         uint32_t w = mi->HorizontalResolution, h = mi->VerticalResolution, score;
         if (want_w && w == want_w && h == want_h) score = 2000000;	/* boot.txt mode= */
+        else if ((int)m == now) score = 1500000;
         else if (w == 1024 && h == 768) score = 1000000;		/* what the 10.0 WindowServer was tuned for */
         else if (w <= 1600 && h <= 1200) score = w * h / 4; else score = 1;
         if (mi->PixelFormat == 1) score += 1;
@@ -381,7 +394,7 @@ static void pick_mode(void) {
         volatile uint32_t *row = (volatile uint32_t *)(UINTN)(fb_base + y * fb_rowbytes);
         for (uint32_t x = 0; x < fb_w; x++) row[x] = HAPPY_BG;
     }
-    uint32_t sc = fb_h >= 900 ? 3 : 2, ox = (fb_w - 32 * sc) / 2, oy = (fb_h - 32 * sc) / 2;
+    uint32_t sc = retina() ? (fb_h >= 1800 ? 6 : 4) : fb_h >= 900 ? 3 : 2, ox = (fb_w - 32 * sc) / 2, oy = (fb_h - 32 * sc) / 2;
     for (uint32_t y = 0; happy.have && y < 32 * sc; y++) {
         volatile uint32_t *row = (volatile uint32_t *)(UINTN)(fb_base + (oy + y) * fb_rowbytes) + ox;
         for (uint32_t x = 0; x < 32 * sc; x++) row[x] = happy.px[(y / sc) * 32 + x / sc];
@@ -813,6 +826,7 @@ exited:
     /* Mac OS X 10.0 gets a 1024x768 screen: on a bigger mode (a TV at 1920x1080) it is a centered
      * window into the real framebuffer -- the 2001 WindowServer stalls at 1920x1080 */
     uint32_t vb = fb_base, vw = fb_w, vh = fb_h;
+    if (retina() && !window1024) { vw /= 2; vh /= 2; }	/* with the real bytes per row: the kernel draws every pixel as 2 x 2 */
     if (window1024 && fb_w > 1024 && fb_h > 768) {	/* boot.txt window=1024x768 */
         for (uint32_t y = 0; y < fb_h; y++) {		/* black letterbox */
             volatile uint32_t *row = (volatile uint32_t *)(UINTN)(fb_base + y * fb_rowbytes);
