@@ -1585,10 +1585,26 @@ index c6624b0..d438dc8 100644
  
  	packattrblk(alist, ap->a_vp, &attrptr, &varptr);
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index e6e41c4..0b0c062 100644
+index e6e41c4..eb5bade 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -648,7 +648,7 @@ setconf()
+@@ -620,6 +620,7 @@ setconf()
+ 	extern int 	(*mountroot) __P((void));
+ 	extern int 	nfs_mountroot(); 	/* nfs_vfsops.c */
+ 
++	extern int	cheetah_netroot;	/* nfs_mountroot() */
+ 	u_int32_t	flags;
+ 	kern_return_t	err;
+ 
+@@ -640,6 +641,7 @@ setconf()
+ 	}
+ 
+ 	/* if network device then force nfs root */
++	cheetah_netroot = flags & 1;
+ 	if( flags & 1 ) {
+ 		printf("mounting nfs root\n");
+ 		mountroot = nfs_mountroot;
+@@ -648,7 +650,7 @@ setconf()
  		mountroot = NULL;
  	}
  
@@ -1597,7 +1613,7 @@ index e6e41c4..0b0c062 100644
  
  bsd_utaskbootstrap()
  {
-@@ -662,7 +662,7 @@ bsd_utaskbootstrap()
+@@ -662,7 +664,7 @@ bsd_utaskbootstrap()
  	thread_release(th_act);
  	thread_unstop(getshuttle_thread(th_act));
  	(void) thread_resume(th_act);
@@ -3067,6 +3083,29 @@ index 3ec010a..491fb5b 100644
  
  /*
   * Continuation for Asynchronous I/O daemons for client nfs.
+diff --git a/bsd/nfs/nfs_vfsops.c b/bsd/nfs/nfs_vfsops.c
+index 1df7185..435c591 100644
+--- a/bsd/nfs/nfs_vfsops.c
++++ b/bsd/nfs/nfs_vfsops.c
+@@ -408,6 +408,8 @@ nfs_fsinfo(nmp, vp, cred, p)
+  *	if swdevt[0].sw_dev == NODEV
+  * - build the rootfs mount point and call mountnfs() to do the rest.
+  */
++int cheetah_netroot = 0;	/* setconf(): the start disk is a network one */
++
+ int
+ nfs_mountroot()
+ {
+@@ -423,6 +425,9 @@ nfs_mountroot()
+ 	struct vnode *vppriv;
+ #endif /* NO_MOUNT_PRIVATE */
+ 
++	/* vfs_mountroot() tries every kind of file system: without this, a disk that can't be mounted ended in "bootp", for ever */
++	if (!cheetah_netroot) return (EINVAL);
++
+ 	procp = current_proc(); /* XXX */
+ 
+ 	/*
 diff --git a/bsd/sys/msgbuf.h b/bsd/sys/msgbuf.h
 index 15e2dcb..6b0ff08 100644
 --- a/bsd/sys/msgbuf.h
@@ -6822,10 +6861,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..424eed8
+index 0000000..9ac8ca3
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3170 @@
+@@ -0,0 +1,3171 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -7973,6 +8012,7 @@ index 0000000..424eed8
 +    /* Apple trackpads: where the finger endpoint is, and a log of every interrupt endpoint (which interface, size) */
 +    UInt8 fep = 0, fifc = 0xff; UInt16 fmps = 0; UInt8 fiv = 10;
 +    if (d->vid == 0x05ac && tpTypeOf(d->vid, d->pid)) {
++        gUsbTopCase = true;			/* the internal keyboard and trackpad are on USB: CheetahSPI.inc leaves the SPI bus alone */
 +        UInt8 want = tpFingerEp(d->pid), cur = 0xff;
 +        for (UInt32 k = 0; k + 2 <= len && cfg[k]; k += cfg[k]) {
 +            if (cfg[k + 1] == 4) cur = cfg[k + 2];
@@ -9998,10 +10038,10 @@ index 0000000..424eed8
 +}
 diff --git a/iokit/Drivers/usb/CheetahInput.inc b/iokit/Drivers/usb/CheetahInput.inc
 new file mode 100644
-index 0000000..ccc9547
+index 0000000..aa59f6b
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahInput.inc
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,603 @@
 +/* CheetahInput.inc -- included by AppleCheetahUSB.cpp (Dec 19).
 + *
 + *  1. A small HID report-descriptor parser: finds the modifier byte, key array and Apple's Fn bit in a keyboard's
@@ -10345,6 +10385,7 @@ index 0000000..ccc9547
 +}
 +static volatile int gSpiKbdLevel = -1;	/* 2016-17 SPI keyboards (CheetahSPI.inc): light level for the SPI thread */
 +static bool gSpiPresent;
++static volatile bool gUsbTopCase;	/* the internal keyboard and trackpad turned up on USB */
 +static volatile int gKbLevel = 128;		/* keyboard light level 0..255 */
 +static volatile UInt32 gSmcBusy;		/* the SMC is one mailbox: one user at a time (several poll threads) */
 +static bool smcRead(const char *key, UInt8 *out, UInt8 len)
@@ -10606,10 +10647,10 @@ index 0000000..ccc9547
 +}
 diff --git a/iokit/Drivers/usb/CheetahSPI.inc b/iokit/Drivers/usb/CheetahSPI.inc
 new file mode 100644
-index 0000000..2be8796
+index 0000000..0b51412
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahSPI.inc
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,285 @@
 +/* CheetahSPI.inc -- included at the end of AppleCheetahUSB.cpp (Dec 19).
 + *
 + * The internal keyboard and trackpad of the 2016-2017 MacBook (9,1 10,1) and MacBook Pro (13,x 14,x) are not USB:
@@ -10626,6 +10667,11 @@ index 0000000..2be8796
 + * trackpad-info command with the status bytes. The device's interrupt is a GPE: the GPE status bit that turns on
 + * after that command is watched (cheap port read), so packets are read only when the device has one; when no single
 + * bit can be identified the driver reads every 10 ms and drops packets that are not valid.
++ *
++ * Dec 31: the 2015 models too (GitHub issue 2). MacBook8,1, MacBookPro12,1 and the MacBook Airs of 2013-17 have the LPSS of Lynx Point-LP /
++ * Wildcat Point-LP (8086:9c65 9c66 9ce5 9ce6): the same controller with its private registers at 0x800 instead of 0x200, chip select at
++ * +0x18 instead of +0x24, and a 50 MHz clock (Linux spi-pxa2xx, LPSS_LPT_SSP). MacBookAir6/7 and MacBookPro12 have the keyboard on USB or on
++ * SPI, as the firmware left it; so there this driver waits for USB first and touches nothing when the keyboard turned up there.
 + *
 + * Keys go through the same AppleCheetahUSBKeyboard as USB keyboards (Fn + top row, hot keys), fingers through
 + * AppleCheetahUSBMouse::track (pointer, two-finger scroll, two-finger click); the keyboard light is the SPI
@@ -10648,12 +10694,13 @@ index 0000000..2be8796
 +    AppleCheetahUSBKeyboard *kb; AppleCheetahUSBMouse *ms;
 +    UInt8 tx[256], rx[256], st[4], msg[512]; UInt32 msgLen;
 +    UInt8 counter; bool running;
++    UInt32 prv, csReg; bool either;			/* private registers; either: the keyboard may be on USB instead */
 +    unsigned int gpeBlk, gpeHalf; int gpeBit;		/* the device's GPE status bit, -1 unknown */
 +    UInt8 gpeSnap[16];
 +
 +    UInt32 rd(UInt32 o) { return *(volatile UInt32 *)(regs + o); }
 +    void wr(UInt32 o, UInt32 v) { *(volatile UInt32 *)(regs + o) = v; }
-+    void cs(bool on) { UInt32 v = rd(0x224) | 1; if (on) v &= ~2u; else v |= 2; wr(0x224, v); }	/* SW mode; bit 1 = CS high */
++    void cs(bool on) { UInt32 v = rd(csReg) | 1; if (on) v &= ~2u; else v |= 2; wr(csReg, v); }	/* SW mode; bit 1 = CS high */
 +    bool xfer(const UInt8 *out, UInt8 *in, UInt32 n);
 +    bool writeCmd(UInt8 device, UInt16 type, const UInt8 *payload, UInt32 plen, UInt16 rspLen, UInt8 zero);
 +    bool readPacket();
@@ -10662,6 +10709,7 @@ index 0000000..2be8796
 +    bool gpeSet();
 +    void gpeClear();
 +    virtual bool start(IOService *provider);
++    bool bringUp();
 +    virtual void stop(IOService *provider) { running = false; IOService::stop(provider); }
 +    static void thread(void *arg);
 +};
@@ -10776,21 +10824,41 @@ index 0000000..2be8796
 +    if (hidBootOnly() || !IOService::start(provider)) return false;
 +    pci = OSDynamicCast(IOPCIDevice, provider);
 +    if (!pci) return false;
++    UInt16 dev = (UInt16)(pci->configRead32(kIOPCIConfigVendorID) >> 16);
++    either = dev == 0x9c65 || dev == 0x9c66 || dev == 0x9ce5 || dev == 0x9ce6;
++    prv = either ? 0x800 : 0x200; csReg = prv + (either ? 0x18 : 0x24);
++    if (!either) return bringUp();
++    IOCreateThread(&AppleCheetahSPI::thread, this);
++    return true;
++}
++
++bool AppleCheetahSPI::bringUp()
++{
++    if (either) for (UInt32 cap = pci->configRead32(0x34) & 0xfc, n = 0; cap >= 0x40 && n < 16; n++) {	/* full power, if the firmware left it asleep */
++        UInt32 v = pci->configRead32((UInt8)cap);
++        if ((v & 0xff) == 1) {
++            UInt32 pm = pci->configRead32((UInt8)(cap + 4));
++            if (pm & 3) { USBLOG("SPI: was in D%u\n", (unsigned)(pm & 3)); pci->configWrite32((UInt8)(cap + 4), pm & ~3u); IOSleep(20); }
++            break;
++        }
++        cap = (v >> 8) & 0xfc;
++    }
 +    pci->setMemoryEnable(true);
 +    pci->setBusMasterEnable(true);
 +    map = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
-+    if (!map || map->getLength() < 0x300) { USBLOG("SPI: cannot map the controller\n"); return false; }
++    if (!map || map->getLength() < csReg + 4) { USBLOG("SPI: cannot map the controller\n"); return false; }
 +    regs = (volatile UInt8 *)map->getVirtualAddress();
 +    UInt32 id = pci->configRead32(kIOPCIConfigVendorID);
-+    UInt32 sscr0 = rd(0x00), sscr1 = rd(0x04), clk = rd(0x200), rst = rd(0x204);
++    UInt32 sscr0 = rd(0x00), sscr1 = rd(0x04), clk = rd(prv), rst = rd(prv + 4);
 +    USBLOG("SPI %04x: sscr0 %08x sscr1 %08x clock %08x resets %08x cs %08x\n", (unsigned)(id >> 16), (unsigned)sscr0,
-+           (unsigned)sscr1, (unsigned)clk, (unsigned)rst, (unsigned)rd(0x224));
++           (unsigned)sscr1, (unsigned)clk, (unsigned)rst, (unsigned)rd(csReg));
 +    if (sscr0 == 0xffffffff) return false;
-+    if ((rst & 3) != 3) { wr(0x204, 3); IODelay(10); }		/* out of reset */
-+    if (!(clk & 1)) wr(0x200, 1 | (1 << 1) | (1 << 16) | (1u << 31));	/* clock on, M/N = 1/1 */
++    if ((rst & 3) != 3) { wr(prv + 4, 3); IODelay(10); }		/* out of reset */
++    if (!(clk & 1)) wr(prv, 1 | (1 << 1) | (1 << 16) | (1u << 31));	/* clock on, M/N = 1/1 */
 +    /* EFI's settings when it used the controller (speed divider, clock polarity / phase), else ~6 MHz mode 0 */
 +    UInt32 scr = (sscr0 & 0x80) ? (sscr0 >> 8) & 0xfff : 15, mode = (sscr0 & 0x80) ? sscr1 & (3 << 3) : 0;
-+    if (scr < 11) scr = 11;					/* at most ~8-10 MHz */
++    UInt32 least = either ? 5 : 11;				/* at most ~8-10 MHz (of 50 or 120) */
++    if (scr < least) scr = least;
 +    wr(0x00, 0);
 +    wr(0x04, mode);						/* no interrupts, no DMA, SPO/SPH */
 +    wr(0x00, (scr << 8) | 7);					/* Motorola SPI, 8-bit words */
@@ -10806,6 +10874,7 @@ index 0000000..2be8796
 +    }
 +    /* trackpad info request: a device that answers with the status bytes is Apple's keyboard */
 +    bool found = writeCmd(0xd0, 0x1020, 0, 0, 0x0200, 0x02);
++    for (int i = 0; either && !found && i < 3; i++) { readPacket(); IOSleep(50); found = writeCmd(0xd0, 0x1020, 0, 0, 0x0200, 0x02); }	/* a packet from the boot picker may be waiting */
 +    if (!found) {
 +        USBLOG("SPI %04x: no Apple keyboard here (status %02x %02x %02x %02x)\n", (unsigned)(id >> 16), st[0], st[1], st[2], st[3]);
 +        wr(0x00, 0);
@@ -10839,13 +10908,18 @@ index 0000000..2be8796
 +    gSpiPresent = true;
 +    running = true;
 +    registerService();
-+    IOCreateThread(&AppleCheetahSPI::thread, this);
++    if (!either) IOCreateThread(&AppleCheetahSPI::thread, this);
 +    return true;
 +}
 +
 +void AppleCheetahSPI::thread(void *arg)
 +{
 +    AppleCheetahSPI *me = (AppleCheetahSPI *)arg;
++    if (me->either) {
++        for (int i = 0; i < 32 && !gUsbTopCase; i++) IOSleep(250);
++        if (gUsbTopCase) { USBLOG("SPI: the keyboard and trackpad are on USB\n"); return; }
++        if (gSpiPresent || !me->bringUp()) return;
++    }
 +    while (me->running) {
 +        bool any = false;
 +        for (int i = 0; i < 4 && me->gpeSet(); i++) {		/* up to four packets in a row (two-part messages) */
@@ -19642,10 +19716,10 @@ index 0000000..13235b6
 +  0,0,0,0,0,0,16,0,0,0,0,0,
 +};
 diff --git a/iokit/Families/IOGraphics/IOBootFramebuffer.cpp b/iokit/Families/IOGraphics/IOBootFramebuffer.cpp
-index c9e4caa..17b81c6 100644
+index c9e4caa..87d1974 100644
 --- a/iokit/Families/IOGraphics/IOBootFramebuffer.cpp
 +++ b/iokit/Families/IOGraphics/IOBootFramebuffer.cpp
-@@ -24,6 +24,10 @@
+@@ -24,8 +24,13 @@
   */
  
  #include "IOBootFramebuffer.h"
@@ -19655,8 +19729,11 @@ index c9e4caa..17b81c6 100644
 +}
  
  enum { kTheDisplayMode	= 10 };
++static int cheetah_retina( const PE_Video * v );
  
-@@ -115,7 +119,10 @@ IOReturn IOBootFramebuffer::getInformationForDisplayMode(
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+@@ -115,7 +120,10 @@ IOReturn IOBootFramebuffer::getInformationForDisplayMode(
      info->maxDepthIndex	= 0;
      info->nominalWidth	= bootDisplay.v_width;
      info->nominalHeight	= bootDisplay.v_height;
@@ -19668,7 +19745,16 @@ index c9e4caa..17b81c6 100644
  
      return( kIOReturnSuccess);
  }
-@@ -192,6 +199,960 @@ IOReturn IOBootFramebuffer::getCurrentDisplayMode(
+@@ -141,7 +149,7 @@ IOReturn IOBootFramebuffer::getPixelInformation(
+ 
+     info->activeWidth		= bootDisplay.v_width;
+     info->activeHeight		= bootDisplay.v_height;
+-    info->bytesPerRow           = bootDisplay.v_rowBytes & 0x7fff;
++    info->bytesPerRow           = cheetah_retina( &bootDisplay ) ? bootDisplay.v_width * 4 : bootDisplay.v_rowBytes & 0x7fff;
+     info->bytesPerPlane		= 0;
+ 
+     switch( bootDisplay.v_depth ) {
+@@ -192,6 +200,993 @@ IOReturn IOBootFramebuffer::getCurrentDisplayMode(
      return( kIOReturnSuccess);
  }
  
@@ -19683,6 +19769,18 @@ index c9e4caa..17b81c6 100644
 +static UInt32 *		gShadowLast;		/* what was last converted */
 +static volatile UInt32 *gVRAM;			/* the real framebuffer, kernel mapping */
 +static UInt32		gShadowWords;
++/* Retina screens: the loader reports half the width and height with the real bytes per row, so a row is at least twice as long
++ * as its pixels need. The window server and everything here draw at that size, and each pixel is written as 2 x 2. */
++static int		gRetina = -1;
++static UInt32		gRealPitch;		/* pixels per row of the real screen */
++static int cheetah_retina( const PE_Video * v )
++{
++    if( gRetina < 0 && v->v_width) {		/* decided once: later the console's row is the shadow's */
++        gRetina = v->v_depth == 32 && v->v_width >= 1024 && (v->v_rowBytes & 0x7fff) >= v->v_width * 8;
++        gRealPitch = (v->v_rowBytes & 0x7fff) / 4;
++    }
++    return( gRetina > 0 );
++}
 +static IOPhysicalAddress gShadowPhys;
 +static UInt32		gShadowTrack;		/* convert only dirty pages (boot-arg fbdirty=0: every page, every pass) */
 +static UInt32		gShadowPasses, gShadowPagesDone;
@@ -19782,6 +19880,13 @@ index c9e4caa..17b81c6 100644
 +    gCheetahShadowKick = 1;
 +}
 +
++/* one pixel / a row of pixels onto the real screen; i: its place in the shadow */
++static inline void fb_twice(UInt32 x, UInt32 y, UInt32 px)
++{
++    volatile UInt32 * d = gVRAM + 2 * (y * gRealPitch + x);
++    d[0] = px; d[1] = px; d[gRealPitch] = px; d[gRealPitch + 1] = px;
++}
++static inline void fb_set(UInt32 x, UInt32 y, UInt32 i, UInt32 px) { if (gRetina > 0) fb_twice(x, y, px); else gVRAM[i] = px; }
 +static inline UInt32 fb_under(UInt32 i) { return __builtin_bswap32(gShadow[i]); }	/* what the window server drew */
 +
 +/* Dec 21: the pointer is drawn into the shadow by the kernel (IOFramebuffer cursor blitter), so under it fb_under()
@@ -19831,7 +19936,7 @@ index c9e4caa..17b81c6 100644
 +            px = 0xff000000 | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b);
 +        } else if (s) px ^= s;
 +    }
-+    gVRAM[i] = px;
++    fb_set(x, y, i, px);
 +}
 +static inline UInt32 fb_mix(UInt32 bg, UInt32 rgb, UInt32 a)			/* a: 0..255 */
 +{
@@ -19843,7 +19948,7 @@ index c9e4caa..17b81c6 100644
 +static void fb_restore(UInt32 x0, UInt32 y0, UInt32 w, UInt32 h)			/* put the window server's pixels back */
 +{
 +    for (UInt32 y = y0; y < y0 + h && y < gFbH; y++)
-+        for (UInt32 x = x0; x < x0 + w && x < gFbW; x++) { UInt32 i = y * gFbPitch + x; gVRAM[i] = film_at(x, y) ? film_px(x, y) : fb_under(i); }
++        for (UInt32 x = x0; x < x0 + w && x < gFbW; x++) { UInt32 i = y * gFbPitch + x; fb_set(x, y, i, film_at(x, y) ? film_px(x, y) : fb_under(i)); }
 +}
 +
 +static void hud_draw(UInt64 now)
@@ -20081,6 +20186,13 @@ index c9e4caa..17b81c6 100644
 +{
 +    if (x1 <= x0) return;
 +    const UInt32 *q = gFilm.px + (sy - gFilm.y) * gFilm.w;
++    if (gRetina > 0) {
++        for (int row = 0; row < 2; row++) {
++            volatile UInt32 *d = gVRAM + (2 * (UInt32) sy + row) * gRealPitch + 2 * (gFilm.x + x0);
++            for (int x = x0; x < x1; x++, d += 2) d[0] = d[1] = q[x];
++        }
++        return;
++    }
 +    bcopy((const void *) (q + x0), (void *) &gVRAM[(UInt32) sy * gFbPitch + gFilm.x + x0], (x1 - x0) * 4);
 +}
 +/* Nothing else gets the processor while the kernel copies, so it lets go every 24 rows: the sound's thread must run within 5 ms (Dec 24:
@@ -20423,6 +20535,12 @@ index c9e4caa..17b81c6 100644
 +                    changed = true;
 +                    last[i] = v;
 +                    const UInt32 * w = (const UInt32 *) &src[i];
++                    if (gRetina > 0) {
++                        UInt32 y = 2 * i / gFbPitch, x = 2 * i - y * gFbPitch;
++                        if (!film_at(x, y)) fb_twice(x, y, __builtin_bswap32(w[0]));
++                        if (!film_at(x + 1, y)) fb_twice(x + 1, y, __builtin_bswap32(w[1]));
++                        continue;
++                    }
 +                    if (gFilm.on && gFbPitch) {		/* under the film: it shows when the film ends */
 +                        UInt32 fy = 2 * i / gFbPitch, fx = 2 * i - fy * gFbPitch;
 +                        if (!film_at(fx, fy)) dst[2 * i] = __builtin_bswap32(w[0]);
@@ -20616,7 +20734,8 @@ index c9e4caa..17b81c6 100644
 +        return sizeof h;
 +    }
 +    const UInt8 * src = gShadow ? (const UInt8 *) gShadow : (const UInt8 *) gVRAMk;
-+    if (off >= 0x40000000 && gVRAM) {		/* Dec 21: the real screen, TenLives overlay included (little-endian) */
++    if (off >= 0x40000000 && gRetina > 0) off -= 0x40000000;	/* (Retina: without the overlay) */
++    if (off >= 0x40000000 && gVRAM && gRetina <= 0) {		/* Dec 21: the real screen, TenLives overlay included (little-endian) */
 +        off -= 0x40000000; src = (const UInt8 *) gVRAM;
 +    }
 +    if (off < 0 || (UInt32) off >= total) return 0;
@@ -20629,13 +20748,13 @@ index c9e4caa..17b81c6 100644
  IODeviceMemory * IOBootFramebuffer::getApertureRange( IOPixelAperture aper )
  {
      IOReturn			err;
-@@ -208,6 +1169,77 @@ IODeviceMemory * IOBootFramebuffer::getApertureRange( IOPixelAperture aper )
+@@ -208,6 +1203,80 @@ IODeviceMemory * IOBootFramebuffer::getApertureRange( IOPixelAperture aper )
  
      bytes = (info.bytesPerRow * info.activeHeight) + 128;
  
 +    gFBWidth = info.activeWidth; gFBHeight = info.activeHeight; gFBRowBytes = info.bytesPerRow; gFBDepth = info.bitsPerPixel;
 +    static int gDirectBE;		/* the GPU scans out big-endian pixels: clients draw into VRAM itself */
-+    if (info.bitsPerPixel == 32 && !gShadow && !gDirectBE) {
++    if (info.bitsPerPixel == 32 && !gShadow && !gDirectBE && gRetina <= 0) {
 +        IOByteCount vbytes = (bytes + 4095) & ~4095;
 +        IODeviceMemory * vm0 = IODeviceMemory::withRange( bootDisplay.v_baseAddr, vbytes );
 +        IOMemoryMap * map0 = vm0 ? vm0->map() : 0;
@@ -20657,7 +20776,8 @@ index c9e4caa..17b81c6 100644
 +    if (info.bitsPerPixel == 32 && !gShadow) {
 +        IOPhysicalAddress phys;
 +        IOByteCount sbytes = (bytes + 4095) & ~4095;
-+        IODeviceMemory * vram = IODeviceMemory::withRange( bootDisplay.v_baseAddr, sbytes );
++        IOByteCount rbytes = gRetina > 0 ? (gRealPitch * 4 * info.activeHeight * 2 + 4095) & ~4095 : sbytes;	/* the real screen */
++        IODeviceMemory * vram = IODeviceMemory::withRange( bootDisplay.v_baseAddr, rbytes );
 +        IOMemoryMap * map = vram ? vram->map() : 0;
 +        UInt32 * shadow = 0;
 +        UInt32 * last = 0;
@@ -20684,12 +20804,13 @@ index c9e4caa..17b81c6 100644
 +            gVRAM = (volatile UInt32 *) map->getVirtualAddress();
 +            unsigned int wc = 1;
 +            PE_parse_boot_arg( "fbwc", &wc );
-+            if (wc) IOLog("IOBootFramebuffer: VRAM write-combining: %d pages\n", cheetah_wc_map( (vm_offset_t) gVRAM, sbytes ));
++            if (wc) IOLog("IOBootFramebuffer: VRAM write-combining: %d pages\n", cheetah_wc_map( (vm_offset_t) gVRAM, rbytes ));
 +            gShadowWords = (info.bytesPerRow * info.activeHeight) / 4;
 +            gFbW = info.activeWidth; gFbH = info.activeHeight; gFbPitch = info.bytesPerRow / 4;	/* overlay (32 bpp only) */
 +            if (info.bitsPerPixel != 32) gFbW = 0;
 +            for (UInt32 i = 0; i < sbytes / 4; i++) {	/* start from what is on screen */
-+                UInt32 v = (i < gShadowWords) ? gVRAM[i] : 0;
++                UInt32 v = (i >= gShadowWords) ? 0 : gRetina <= 0 ? gVRAM[i]
++                         : gVRAM[2 * (i / gFbPitch * gRealPitch + i % gFbPitch)];
 +                last[i] = __builtin_bswap32(v);
 +                shadow[i] = last[i];
 +            }
@@ -20699,6 +20820,7 @@ index c9e4caa..17b81c6 100644
 +            gShadowPhys = phys;
 +            IOCreateThread( &ipShadowRefresh, 0 );
 +            IOLog("IOBootFramebuffer: big-endian shadow framebuffer at %08lx\n", (unsigned long) phys);
++            if (gRetina > 0) IOLog("IOBootFramebuffer: Retina: %ux%u drawn as %ux%u\n", (unsigned) gFbW, (unsigned) gFbH, (unsigned) gFbW * 2, (unsigned) gFbH * 2);
 +        }
 +    }
 +    if (gShadow)
@@ -27363,7 +27485,7 @@ index 99205ee..bd11242 100644
  
  IOThread IOWorkLoop::getThread() const
 diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
-index f7f4e6e..c429f3e 100644
+index f7f4e6e..ac585e6 100644
 --- a/iokit/KernelConfigTables.cpp
 +++ b/iokit/KernelConfigTables.cpp
 @@ -27,214 +27,225 @@
@@ -28714,7 +28836,7 @@ index f7f4e6e..c429f3e 100644
 +"    {\n"
 +"       'IOClass'           = AppleCheetahSPI;\n"
 +"       'IOProviderClass'   = IOPCIDevice;\n"
-+"       'IOPCIMatch'        = '0x9d298086 0x9d2a8086 0xa1298086 0xa12a8086 0xa2a98086 0xa2aa8086';\n"
++"       'IOPCIMatch'        = '0x9d298086 0x9d2a8086 0xa1298086 0xa12a8086 0xa2a98086 0xa2aa8086 0x9c658086 0x9c668086 0x9ce58086 0x9ce68086';\n"
 +"    },\n"
 +"    {\n"
 +"       'IOClass'           = AppleCheetahOHCI;\n"
@@ -28766,7 +28888,7 @@ index f7f4e6e..c429f3e 100644
  #endif /* i386 */
  ")";
 diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
-index b161dbf..b07080e 100644
+index b161dbf..a1f8757 100644
 --- a/iokit/bsddev/IOKitBSDInit.cpp
 +++ b/iokit/bsddev/IOKitBSDInit.cpp
 @@ -28,6 +28,7 @@
@@ -28777,7 +28899,7 @@ index b161dbf..b07080e 100644
  
  #include <sys/disklabel.h>
  
-@@ -274,6 +275,71 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
+@@ -274,6 +275,105 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
  
  }
  
@@ -28823,6 +28945,10 @@ index b161dbf..b07080e 100644
 +    enum { kSeen = 64 };
 +    static IOService * seen[ kSeen ];	/* looked at already: not again (they stay referenced, so an address is not used twice) */
 +    static int nseen;
++    if( !secs) {			/* everything counts as new again */
++        while( nseen) seen[ --nseen ]->release();
++        return( 0 );
++    }
 +    for( int t = 0; t < secs * 10; t++) {
 +        OSIterator * it = IOService::getMatchingServices( IOService::serviceMatching( "IOMedia" ));
 +        IOService * found = 0, * s;
@@ -28846,10 +28972,53 @@ index b161dbf..b07080e 100644
 +    return( 0 );
 +}
 +
++/*
++ * The start disk is not there (or can't be mounted). Say so on the screen, which otherwise shows the Happy Mac for ever, with the disks
++ * there are, so a photo tells what is wrong. Before Dec 31 2026 the search ended after 45 seconds and took whatever is called disk0s2,
++ * on most Macs a partition of the internal disk; that can't be mounted, so the kernel asked the network for a disk, for ever ("bootp").
++ */
++static void cheetah_say_no_root( bool unreadable )
++{
++    int v = 0;			/* "show messages": the lines so far stay on the screen */
++    PE_initialize_console( (PE_Video *) 0, PE_parse_boot_arg( "keepconsole", &v ) ? kPETextScreen : kPETextMode );
++    IOLog( "\n\n%s\n\n", unreadable ? "Mac OS X can't read the disk it started from." : "Mac OS X can't find the disk it started from." );
++    if( cheetah_root_internal())
++        IOLog( "Turn the Mac off and on again. If this comes back, start from the installer.\n" );
++    else
++        IOLog( "Unplug the disk, wait a few seconds and plug it in again: straight into the Mac, not into a hub,\n"
++                "or into another port. Mac OS X goes on by itself when the disk is there.\n" );
++    IOLog( cheetah_root_internal() ? "\nDisks:\n" : "\nUSB disks:\n" );	/* (from USB, the internal ones are only announced after the start) */
++    int n = 0;
++    OSIterator * it = IOService::getMatchingServices( IOService::serviceMatching( "IOMedia" ));
++    IOMedia * m;
++    while( it && (m = OSDynamicCast( IOMedia, it->getNextObject()))) {
++        OSString * b = OSDynamicCast( OSString, m->getProperty( kIOBSDNameKey ));
++        if( !m->isWhole()) continue;
++        IOLog( "  %s  %s  %u MB\n", b ? b->getCStringNoCopy() : "?", m->getName(), (unsigned) (m->getSize() >> 20) );
++        n++;
++    }
++    if( it) it->release();
++    if( !n) IOLog( "  none\n" );
++    IOLog( "\n" );
++}
++
  kern_return_t IOFindBSDRoot( char * rootName,
  				dev_t * root, u_int32_t * oflags )
  {
-@@ -380,7 +446,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
+@@ -296,8 +396,11 @@ kern_return_t IOFindBSDRoot( char * rootName,
+ 
+     static int		mountAttempts = 0;
+ 
+-    if( mountAttempts++)
++    if( mountAttempts++) {
++	if( mountAttempts > 2) cheetah_say_no_root( true );
++	cheetah_find_root( 0 );
+ 	IOSleep( 5 * 1000 );
++    }
+ 
+     str = (char *) IOMalloc( kMaxPathBuf + kMaxBootVar );
+     if( !str)
+@@ -380,7 +483,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
  
      IOService::waitForService(IOService::serviceMatching("IOMediaBSDClient"));
  
@@ -28857,11 +29026,11 @@ index b161dbf..b07080e 100644
 +    service = 0;
 +    if( CHEETAH_ROOT->magic == 0x544f4f52 && (CHEETAH_ROOT->flags & 2)) {
 +        IOLog( "start volume: looking for mark %08lx%08lx\n", CHEETAH_ROOT->id[0], CHEETAH_ROOT->id[1] );
-+        service = cheetah_find_root( 45 );
-+        while( !service && 0 == strcmp( rdBootVar, "self" )) {
-+            PE_display_icon( 0, "noroot");
-+            IOLog( "Still waiting for the start volume\n" );
++        service = cheetah_find_root( 30 );
++        while( !service) {		/* never another disk instead: the loader read this one's mark */
++            cheetah_say_no_root( false );
 +            service = cheetah_find_root( 60 );
++            if( service) IOLog( "Found it.\n" );
 +        }
 +    }
 +
@@ -29859,10 +30028,82 @@ index 1e43a84..28656ec 100644
  char *
  machine_boot_info(char *buf, vm_size_t size)
 diff --git a/osfmk/i386/AT386/video_console.c b/osfmk/i386/AT386/video_console.c
-index c795dad..93c7f5a 100644
+index c795dad..70b82bd 100644
 --- a/osfmk/i386/AT386/video_console.c
 +++ b/osfmk/i386/AT386/video_console.c
-@@ -626,7 +626,7 @@ static void reversecursor(int xx, int yy)
+@@ -107,6 +107,11 @@
+ #define	CHARWIDTH	8
+ #define	CHARHEIGHT	16
+ 
++/* Cheetah: on Retina screens every point of a letter is drawn as 2 x 2 (32 bits per pixel only). Set by pexpert (PE_create_console). */
++int cheetah_console_twice = 0;
++static int vc_k = 1;
++#define	VC_LINES	(CHARHEIGHT * vc_k)	/* lines of the screen for one line of text */
++
+ #define ATTR_NONE	0
+ #define ATTR_BOLD	1
+ #define ATTR_UNDER	2
+@@ -142,7 +147,7 @@ static int x = 0, y = 0, savex, savey;
+ static int par[MAXPARS], numpars, hanging_cursor, attr, saveattr;
+ 
+ /* VT100 tab stops & scroll region */
+-static char tab_stops[255];
++static char tab_stops[1024];		/* 255 before: wider screens than 2040 wrote over what follows */
+ static int  scrreg_top, scrreg_bottom;
+ 
+ /* Misc */
+@@ -550,12 +555,37 @@ static void vc_paint_char16c(unsigned char ch, int xx, int yy, int attrs)
+ 	}
+ 
+ }
++static void vc_paint_twice(unsigned char ch, int xx, int yy, int attrs)
++{
++	unsigned long *theChar = (unsigned long*)(renderedFont + (ch * vc_rendered_char_size));
++	unsigned char *where = (unsigned char*)(vinfo.v_baseaddr + (yy * VC_LINES * vinfo.v_rowbytes) + (xx * CHARWIDTH * vc_k * 4));
++	int i, x, r;
++
++	for (i = 0; i < CHARHEIGHT; i++) {
++		unsigned long lastpixel = 0;
++		for (x = 0; x < CHARWIDTH; x++) {
++			unsigned long val = *theChar++, save = val;
++			if ((attrs & ATTR_BOLD) && lastpixel && !save) val = 0xFFFFFFFF;
++			if (attrs & ATTR_REVERSE) val = ~val;
++			if ((attrs & ATTR_UNDER) && i == CHARHEIGHT-1) val = ~val;
++			val = (vc_color_back & ~val) | (vc_color_fore & val);
++			for (r = 0; r < 2; r++) {
++				unsigned long *to = (unsigned long*)(where + r * vinfo.v_rowbytes);
++				to[2 * x] = val; to[2 * x + 1] = val;
++			}
++			lastpixel = save;
++		}
++		where += 2 * vinfo.v_rowbytes;
++	}
++}
++
+ static void vc_paint_char32c(unsigned char ch, int xx, int yy, int attrs) 
+ {
+ 	unsigned long *theChar;
+ 	unsigned long *where;
+ 	int i;
+ 	
++	if (vc_k == 2) { vc_paint_twice(ch, xx, yy, attrs); return; }
+ 	theChar = (unsigned long*)(renderedFont + (ch * vc_rendered_char_size));
+ 	where = (unsigned long*)(vinfo.v_baseaddr + 
+ 					(yy * CHARHEIGHT * vinfo.v_rowbytes) + 
+@@ -608,9 +638,9 @@ static void reversecursor(int xx, int yy)
+ 	int line, col;
+ 
+ 	where.longptr =  (unsigned long*)(vinfo.v_baseaddr + 
+-					(y * CHARHEIGHT * vinfo.v_rowbytes) + 
+-					(x /** CHARWIDTH*/ * vinfo.v_depth));
+-	for (line = 0; line < CHARHEIGHT; line++) {
++					(y * VC_LINES * vinfo.v_rowbytes) + 
++					(x /** CHARWIDTH*/ * vinfo.v_depth * vc_k));
++	for (line = 0; line < VC_LINES; line++) {
+ 		switch (vinfo.v_depth) {
+ 			case 1:
+ 				*where.charptr = ~*where.charptr;
+@@ -626,7 +656,7 @@ static void reversecursor(int xx, int yy)
   * cursor is on a character that is in a different color that the
   * current one. When we have buffering, things will work better. MP
   */
@@ -29871,7 +30112,88 @@ index c795dad..93c7f5a 100644
  			case 8:
  				where.longptr[0] = ~where.longptr[0];
  				where.longptr[1] = ~where.longptr[1];
-@@ -1482,8 +1482,41 @@ vcputc(int l, int u, int c)
+@@ -636,7 +666,7 @@ static void reversecursor(int xx, int yy)
+ 					where.longptr[col] = ~where.longptr[col];
+ 				break;
+ 			case 32:
+-				for (col = 0; col < 8; col++)
++				for (col = 0; col < 8 * vc_k; col++)
+ 					where.longptr[col] = ~where.longptr[col];
+ 				break;
+ #else
+@@ -667,7 +697,7 @@ scrollup(int num)
+ {
+ 	unsigned long *from, *to, linelongs, i, line, rowline, rowscanline;
+ 
+-	linelongs = vinfo.v_rowbytes * CHARHEIGHT / 4;
++	linelongs = vinfo.v_rowbytes * VC_LINES / 4;
+ 	rowline = vinfo.v_rowbytes / 4;
+ 	rowscanline = vinfo.v_rowscanbytes / 4;
+ 
+@@ -677,7 +707,7 @@ scrollup(int num)
+ 	i = (scrreg_bottom - scrreg_top) - num;
+ 
+ 	while (i-- > 0) {
+-		for (line = 0; line < CHARHEIGHT; line++) {
++		for (line = 0; line < VC_LINES; line++) {
+ 			/*
+ 			 * Only copy what is displayed
+ 			 */
+@@ -701,7 +731,7 @@ scrollup(int num)
+ 	to = ((unsigned long *) vinfo.v_baseaddr + (scrreg_top * linelongs))
+ 		+ ((scrreg_bottom - scrreg_top - num) * linelongs);
+ 
+-	for (linelongs = CHARHEIGHT * num;  linelongs-- > 0;) {
++	for (linelongs = VC_LINES * num;  linelongs-- > 0;) {
+ 		from = to;
+ 		for (i = 0; i < rowscanline; i++) 
+ 			*to++ = vc_color_back;
+@@ -716,7 +746,7 @@ scrolldown(int num)
+ {
+ 	unsigned long *from, *to,  linelongs, i, line, rowline, rowscanline;
+ 
+-	linelongs = vinfo.v_rowbytes * CHARHEIGHT / 4;
++	linelongs = vinfo.v_rowbytes * VC_LINES / 4;
+ 	rowline = vinfo.v_rowbytes / 4;
+ 	rowscanline = vinfo.v_rowscanbytes / 4;
+ 
+@@ -728,7 +758,7 @@ scrolldown(int num)
+ 	i = (scrreg_bottom - scrreg_top) - num;
+ 
+ 	while (i-- > 0) {
+-		for (line = 0; line < CHARHEIGHT; line++) {
++		for (line = 0; line < VC_LINES; line++) {
+ 			/*
+ 			 * Only copy what is displayed
+ 			 */
+@@ -751,7 +781,7 @@ scrolldown(int num)
+ 
+ 	to = (unsigned long *) vinfo.v_baseaddr + (linelongs * scrreg_top);
+ 
+-	for (line = CHARHEIGHT * num; line > 0; line--) {
++	for (line = VC_LINES * num; line > 0; line--) {
+ 		from = to;
+ 
+ 		for (i = 0; i < rowscanline; i++) 
+@@ -810,7 +840,7 @@ clear_screen(int xx, int yy, int which)
+ 	p = (unsigned long*) vinfo.v_baseaddr;;
+ 	endp = (unsigned long*) vinfo.v_baseaddr;
+ 
+-	linelongs = vinfo.v_rowbytes * CHARHEIGHT / 4;
++	linelongs = vinfo.v_rowbytes * VC_LINES / 4;
+ 
+ 	switch (which) {
+ 	case 0:		/* To end of screen	 */
+@@ -843,7 +873,7 @@ reset_tabs(void)
+ {
+ 	int i;
+ 
+-	for (i = 0; i<= vinfo.v_columns; i++) {
++	for (i = 0; i<= vinfo.v_columns && i < sizeof tab_stops; i++) {
+ 		tab_stops[i] = ((i % 8) == 0);
+ 	}
+ 
+@@ -1482,8 +1512,41 @@ vcputc(int l, int u, int c)
   * pre-clock printfs get flushed and that panics get fully displayed.
   */
  
@@ -29913,7 +30235,20 @@ index c795dad..93c7f5a 100644
      vcputc(0, 0, ch);
  }
  
-@@ -1937,4 +1970,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
+@@ -1523,8 +1586,10 @@ vc_store_char(unsigned char c)
+ static void
+ vc_initialize(struct vc_info * vinfo_p)
+ {
+-    vinfo.v_rows = vinfo.v_height / CHARHEIGHT;
+-    vinfo.v_columns = vinfo.v_width / CHARWIDTH;
++    vc_k = cheetah_console_twice && vinfo.v_depth == 32 ? 2 : 1;
++    vinfo.v_rows = vinfo.v_height / VC_LINES;
++    vinfo.v_columns = vinfo.v_width / (CHARWIDTH * vc_k);
++    if (vinfo.v_columns >= sizeof tab_stops) vinfo.v_columns = sizeof tab_stops - 1;
+ 
+     if (vinfo.v_depth >= 8) {
+         vinfo.v_rowscanbytes = (vinfo.v_depth / 8) * vinfo.v_width;
+@@ -1937,4 +2002,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
              disableConsoleOutput = TRUE;
              break;
  	}
@@ -32473,26 +32808,54 @@ index 43388c1..c7b86bc 100755
  else
  set CONFIG_DIR=/usr/bin
 diff --git a/pexpert/i386/pe_init.c b/pexpert/i386/pe_init.c
-index a483e72..dafed08 100644
+index a483e72..d5b8c99 100644
 --- a/pexpert/i386/pe_init.c
 +++ b/pexpert/i386/pe_init.c
-@@ -62,10 +62,13 @@ int PE_initialize_console( PE_Video * info, int op )
+@@ -43,6 +43,9 @@ extern void initialize_screen(void *, unsigned int);
+ static vm_offset_t mapframebuffer(caddr_t,int);
+ static vm_offset_t PE_fb_vaddr = 0;
+ static int         PE_fb_mode  = TEXT_MODE;
++/* Cheetah, Retina: the loader gives half the width and height with the real bytes per row. The text uses every pixel, also later, when
++ * PE_state.video describes the window server's smaller picture. */
++static unsigned long PE_fb_row = 0;	/* the real bytes per row; 0: not a Retina screen */
+ 
+ /* private globals */
+ PE_state_t PE_state;
+@@ -62,10 +65,14 @@ int PE_initialize_console( PE_Video * info, int op )
       */
      if ( info && (info == &PE_state.video) )
      {
 -        bootInfo.v_baseAddr	 = PE_fb_vaddr;
-+        /* Cheetah: keep the text console 5% inside the edges -- TVs on HDMI overscan and hide
-+         * the first lines (where panics print); the graphical framebuffer is unaffected */
-+        unsigned long mx = (info->v_width / 20) & ~7UL, my = info->v_height / 20;
-+        bootInfo.v_baseAddr	 = PE_fb_vaddr + my * info->v_rowBytes + mx * (info->v_depth / 8);
-         bootInfo.v_rowBytes	 = info->v_rowBytes;
+-        bootInfo.v_rowBytes	 = info->v_rowBytes;
 -        bootInfo.v_width     = info->v_width;
 -        bootInfo.v_height    = info->v_height;
-+        bootInfo.v_width     = info->v_width - 2 * mx;
-+        bootInfo.v_height    = info->v_height - 2 * my;
++        /* Cheetah: keep the text console 5% inside the edges -- TVs on HDMI overscan and hide
++         * the first lines (where panics print); the graphical framebuffer is unaffected */
++        unsigned long k = PE_fb_row ? 2 : 1, row = PE_fb_row ? PE_fb_row : info->v_rowBytes, vw = info->v_width * k, vh = info->v_height * k;
++        unsigned long mx = (vw / 20) & ~7UL, my = vh / 20;
++        bootInfo.v_baseAddr	 = PE_fb_vaddr + my * row + mx * (info->v_depth / 8);
++        bootInfo.v_rowBytes	 = row;
++        bootInfo.v_width     = vw - 2 * mx;
++        bootInfo.v_height    = vh - 2 * my;
          bootInfo.v_depth     = info->v_depth;
          bootInfo.v_display   = PE_fb_mode;
          bInfo = &bootInfo;
+@@ -198,11 +205,14 @@ void PE_create_console( void )
+ {
+     if ( (PE_fb_vaddr == 0) && (PE_state.video.v_baseAddr != 0) )
+     {
++        if (PE_fb_mode != TEXT_MODE && PE_state.video.v_depth == 32 && PE_state.video.v_width >= 1024 &&
++            PE_state.video.v_rowBytes >= PE_state.video.v_width * 8)
++            { extern int cheetah_console_twice; PE_fb_row = PE_state.video.v_rowBytes; cheetah_console_twice = 1; }
+         PE_fb_vaddr = mapframebuffer((caddr_t) PE_state.video.v_baseAddr,
+                                      (PE_fb_mode == TEXT_MODE)  ?
+                       /* text mode */	PE_state.video.v_rowBytes :
+                       /* grfx mode */	PE_state.video.v_rowBytes *
+-                                        PE_state.video.v_height);
++                                        PE_state.video.v_height * (PE_fb_row ? 2 : 1));
+     }
+ 
+ 	if (PE_state.video.v_display)
 diff --git a/pexpert/i386/pe_interrupt.c b/pexpert/i386/pe_interrupt.c
 index 533bf48..fbf9bcb 100644
 --- a/pexpert/i386/pe_interrupt.c
