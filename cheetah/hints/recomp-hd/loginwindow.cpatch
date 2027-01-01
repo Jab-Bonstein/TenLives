@@ -15,3 +15,5 @@
 # The menu bar is there after every login (rt_front_finder, runtime/rt_core.c). After 0x14e14, which sets the mark "the clock is still to be started":
 # at 0x14e14 itself (until Dec 27) the mark was never seen and Apple's clock came only if the Finder happened to be brought to the front again.
 0x00014e18 rt_front_finder(C.r[23]);
+# The home folder is made when it is missing (runtime/rt_home.inc); -[Login doLogin], r9 = struct passwd, still root
+0x000074e4 rt_home_folder(C.r[9]);
