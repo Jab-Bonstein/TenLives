@@ -8,3 +8,5 @@
 0x000198e0 rt_about_frame();
 # The menu bar is there after every login, and the clock is started (rt_front_finder, runtime/rt_core.c); after the flag at +104 is set
 0x00014e18 rt_front_finder(C.r[23]);
+# The home folder is made when it is missing (runtime/rt_home.inc); -[Login doLogin], r9 = struct passwd, still root
+0x000074e4 rt_home_folder(C.r[9]);
