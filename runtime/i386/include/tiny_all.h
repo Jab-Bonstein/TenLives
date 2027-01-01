@@ -22,6 +22,7 @@
 #define O_RDWR 2
 #define O_CREAT 0x200
 #define O_TRUNC 0x400
+#define O_EXCL 0x800
 #define O_APPEND 0x8
 #define F_DUPFD 0
 #define F_GETFD 1
