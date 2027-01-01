@@ -1,0 +1,25 @@
+#!/bin/sh
+# TenLives: makes a person's home folder when it is missing. The setup assistant (or the Users settings) makes it when the account is made; on
+# some Macs it was not there at the first login (Jan 1, 2027): "The folder Home cannot be found", and every program turned into a folder,
+# because the list of programs is kept in there. The login window runs this as root before somebody without one comes in:
+#   tenlives-home PATH UID GID
+# The folder is Apple's own template. Nothing that exists is touched.
+H="$1"; U="$2"; G="$3"; R=/System/Library/PrivateFrameworks/Admin.framework/Resources; PATH=/bin:/usr/bin:/usr/sbin:/sbin; export PATH
+case "$H" in /Users/*/*|/Users/.*|/Users/) exit 0 ;; /Users/*) ;; *) exit 0 ;; esac
+[ "$U" -gt 500 ] 2> /dev/null && [ "$G" -ge 0 ] 2> /dev/null || exit 0
+[ -e "$H" ] || [ -h "$H" ] && exit 0
+L=`sed -n '/AppleLanguages/,/<\/array>/s/.*<string>\([A-Za-z_]*\)<\/string>.*/\1/p' /private/var/root/Library/Preferences/.GlobalPreferences.plist 2> /dev/null | head -1`
+[ -f "$R/$L.lproj/user.gnutar" ] || L=English
+umask 022; [ -d /Users ] || { mkdir /Users; chown root:admin /Users; chmod 775 /Users; }
+T=/Users/.tl-home.$$; rm -rf "$T"; mkdir "$T" || { echo "The folder for $H cannot be made in /Users."; df /; ls -ld /Users; exit 1; }
+chmod 700 "$T"
+( cd "$T" && tar xpf "$R/$L.lproj/user.gnutar" 2> /dev/null )
+W="$T/user.template"; how="from Apple's template"
+[ -d "$W/Library/Preferences" ] || {
+  how="by hand ($L template: `ls -l "$R/$L.lproj/user.gnutar" 2>&1`)"
+  for d in Desktop Documents Library/Preferences Library/Favorites Movies Music Pictures Public Sites; do mkdir -p "$W/$d"; done
+  chmod 700 "$W/Desktop" "$W/Documents" "$W/Library" "$W/Library/Preferences" "$W/Movies" "$W/Music" "$W/Pictures"; }
+chown -R "$U:$G" "$W" 2> /dev/null; chmod 755 "$W"
+[ -e "$H" ] || mv "$W" "$H"; rm -rf "$T"; sync
+[ -d "$H" ] && { echo "$H was missing: made $how"; exit 0; }
+echo "$H could not be made"; exit 1
