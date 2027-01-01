@@ -138,7 +138,7 @@ for n, d, f in (("NetTime", "cheetah/nettime", "NetTime"), ("LoginWatch", "cheet
 for n in ("WebBridge", "TenLivesUpdate"):
     text(SI + f"{n}/{n}", open(f"cheetah/startupitems/{n}/{n}").read()); text(SI + n + "/StartupParameters.plist", open(f"cheetah/startupitems/{n}/StartupParameters.plist").read(), 0o644)
 TL = "/Library/TenLives/"
-text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.0.5") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
+text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.0.6") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
 if os.path.isfile("build/lionart/HUDArt.bin"): own(TL + "HUDArt.bin", "build/lionart/HUDArt.bin", mode=0o644)
 else: warn.append("no Lion menu art (TenLives' own icons are used)")
 if os.path.isfile("build/macfonts/index"):

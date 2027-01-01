@@ -24,7 +24,7 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; 
 static int logfd = -1, problems, only;		/* only: the check alone, nothing is changed (tlinstall TARGET ARCHIVE --check) */
 static void say(const char *fmt, ...) { char m[2400]; va_list ap; va_start(ap, fmt); int l = vsnprintf(m, sizeof m, fmt, ap); va_end(ap);
 	if (l > (int)sizeof m - 1) l = sizeof m - 1; write(1, m, l); if (logfd >= 0) write(logfd, m, l); }
-static void bad(const char *what, const char *path) { problems++; if (problems <= 200) say("PROBLEM: %s: %s (error %d)\n", what, path, errno); }
+static void bad(const char *what, const char *path) { problems++; int e = errno; if (problems <= 200) say("PROBLEM: %s: %s (%serror %d)\n", what, path, e == 28 ? "the disk is full, " : e == 5 ? "the disk cannot be read or written there, " : e == 30 ? "the disk cannot be written to, " : "", e); }
 
 /* ------------------------------------------------------------------------------------------------ reading the archive */
 #define PIECE (1u << 20)
