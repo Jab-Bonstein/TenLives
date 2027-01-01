@@ -34,7 +34,10 @@ def finfo(p):
 def setfinfo(p, b): return libc.setxattr(os.fsencode(p), b"com.apple.FinderInfo", b, ctypes.c_size_t(32), 0, 1)
 
 # ---------------------------------------------------------------- the disc, read-only; the new volume
-def attach(img, *more): return [l.split() for l in must("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", *more, img).splitlines()]
+NEW = OUT + ".new.img"		# the name has to end like an image: on macOS 15 the option below didn't help ("image not recognized", issue 7), and without it hdiutil goes by the name
+def attach(img, *more):
+    r = run("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", *more, img)
+    return [l.split() for l in (must("hdiutil", "attach", "-nomount", *more, img) if r.returncode else r.stdout).splitlines()]
 def detach(d): run("hdiutil", "detach", d, "-force")
 src = attach(ISO, "-readonly"); sdev = next(l[0] for l in src if len(l) > 1 and l[1] == "Apple_HFS"); swhole = src[0][0]
 SM, V = TMP + "/disc", TMP + "/new"; os.makedirs(SM, exist_ok=True); os.makedirs(V, exist_ok=True)
@@ -44,8 +47,9 @@ try:
     if ADMIN: must("mount", "-u", "-o", "rdonly,nobrowse,owners", sdev, SM)
     else: first = hfsowners.owners(ISO)			# whose the disc's files really are
     told("copy", 0, "Copying the disc")
-    with open(OUT + ".tmp", "wb") as f: f.truncate(SIZE)
-    ddev = attach(OUT + ".tmp")[0][0]
+    if os.path.exists(OUT + ".tmp"): os.unlink(OUT + ".tmp")		# left by TenLives 1.0.3 and before
+    with open(NEW, "wb") as f: f.truncate(SIZE)
+    ddev = attach(NEW)[0][0]
     must("newfs_hfs", "-v", NAME, "-b", "4096", ddev.replace("/dev/disk", "/dev/rdisk"))
     must("mount", "-t", "hfs", "-o", "nobrowse,owners" if ADMIN else "nobrowse,noowners", ddev, V)
     run("mdutil", "-i", "off", V); open(V + "/.metadata_never_index", "w").close()
@@ -178,10 +182,10 @@ finally:
     if ddev:
         r = run("umount", V)
         if r.returncode: run("diskutil", "unmount", "force", V)
-        if "fine" in globals() and not ADMIN: detach(ddev); n, lost = hfsowners.set_owners(OUT + ".tmp", WHO); print(f"owners and permissions: {n} files, {len(lost)} not found {lost[:4]}"); ddev = attach(OUT + ".tmp", "-readonly")[0][0]
+        if "fine" in globals() and not ADMIN: detach(ddev); n, lost = hfsowners.set_owners(NEW, WHO); print(f"owners and permissions: {n} files, {len(lost)} not found {lost[:4]}"); ddev = attach(NEW, "-readonly")[0][0]
         c = run("fsck_hfs", "-fn", ddev.replace("/dev/disk", "/dev/rdisk")); detach(ddev); good = "appears to be OK" in c.stdout + c.stderr
         print("volume check:", "appears to be OK" if good else (c.stdout + c.stderr)[-600:])
 if not good: sys.exit("the new volume has errors")
 n = start_volume.make(os.path.dirname(OUT) + "/start.fat", B + "/efi/BOOTX64.EFI", B + "/mach_kernel.power98", "build/wifi/firmware", opt("--name", start_volume.NAME)); print(f"start volume: {n} files")
-os.rename(OUT + ".tmp", OUT); uid = int(os.environ.get("SUDO_UID", 0)); uid and os.chown(OUT, uid, int(os.environ.get("SUDO_GID", 20)))
+os.rename(NEW, OUT); uid = int(os.environ.get("SUDO_UID", 0)); uid and os.chown(OUT, uid, int(os.environ.get("SUDO_GID", 20)))
 print(f"installer volume: {OUT}{' (TEST BUILD with remote control)' if DEV else ''}")

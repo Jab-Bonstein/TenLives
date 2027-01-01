@@ -151,10 +151,11 @@ try:
     W = [(0, None, 0, ONE), (ONE, start, 0, len(start)), (ONE + os.path.getsize(START), None, 0, TWO - ONE - os.path.getsize(START))]		# (the first megabyte: no old partition table)
     W += [(TWO + a, src, a, n) for a, n in parts] + ([(TWO + isz, None, 0, START3 - TWO - isz)] if START3 + MB < SIZE else []); FIRST = [W[1]] + [(TWO + a, src, a, n) for a, n in fastwrite.aligned(tables)]
     if size3:
-        show("prepare", 0.3, "Macintosh HD"); d = tempfile.mkdtemp(prefix="tl-hd-", dir="/private/tmp"); hd = d + "/hd.hfs"; dev = None
+        show("prepare", 0.3, "Macintosh HD"); d = tempfile.mkdtemp(prefix="tl-hd-", dir="/private/tmp"); hd = d + "/hd.img"; dev = None		# (.img: see build_installer.py)
         try:
             with open(hd, "wb") as f: f.truncate(size3)				# takes no room: only what is written into it
-            dev = must("The new Macintosh HD could not be prepared.", "hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", hd).split()[0]
+            r = run("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", hd)
+            dev = (must("The new Macintosh HD could not be prepared.", "hdiutil", "attach", "-nomount", hd) if r.returncode else r.stdout).split()[0]
             # a catalog of 32 MB to begin with (it grows), and no room for what Mac OS X 10.0 doesn't know (attributes): 45 MB to write instead of 200
             must("The new Macintosh HD could not be prepared.", "newfs_hfs", "-v", HD, "-b", "4096", "-c", "c=8192,a=256", dev.replace("/dev/disk", "/dev/rdisk")); run("hdiutil", "detach", dev); dev = None
             three = [(START3 + a, n) for a, n in fastwrite.volume(hd)[0]]; hsrc = os.open(hd, os.O_RDONLY)
