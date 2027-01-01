@@ -138,7 +138,7 @@ for n, d, f in (("NetTime", "cheetah/nettime", "NetTime"), ("LoginWatch", "cheet
 for n in ("WebBridge", "TenLivesUpdate"):
     text(SI + f"{n}/{n}", open(f"cheetah/startupitems/{n}/{n}").read()); text(SI + n + "/StartupParameters.plist", open(f"cheetah/startupitems/{n}/StartupParameters.plist").read(), 0o644)
 TL = "/Library/TenLives/"
-text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.1.2") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
+text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.1.3") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
 if os.path.isfile("build/lionart/HUDArt.bin"): own(TL + "HUDArt.bin", "build/lionart/HUDArt.bin", mode=0o644)
 else: warn.append("no Lion menu art (TenLives' own icons are used)")
 if os.path.isfile("build/macfonts/index"):
@@ -186,7 +186,7 @@ for p in list(items):
         if d not in bom and not os.path.isdir(FULL + d) or d.startswith(("/Library/TenLives", "/Library/StartupItems")): dirs[d] = (0o755, 0, 0)
         d = os.path.dirname(d)
 dirs["/Library/TenLives"] = (0o755, 0, 0)
-if "/private/var/tmp/ppcx" in dirs: dirs["/private/var/tmp/ppcx"] = (0o777, 0, 0)		# every user's programs are kept there
+dirs["/private/var/tmp/ppcx"] = (0o777, 0, 0)		# every user's programs are kept there, also those added later
 for d in sorted(dirs): L.append((line("d", *dirs[d], 0, 0, 0, "-", d), None))
 for p, i in sorted(items.items()):
     if i["type"] == "l": L.append((line("l", i["mode"], i["uid"], i["gid"], 0, 0, 0, i["flags"], p, i["link"]), None))
