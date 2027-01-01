@@ -1,0 +1,50 @@
+#!/bin/sh
+# TenLives: looks after the user database (NetInfo, /var/db/netinfo/local.nidb: every user, group and password).
+# Its files are written one after the other. When the power went off while that happened, most of all during the very first start, which makes
+# the database, a half-written one was left; the next start then waited for it for ever and no login screen came (Dec 31).
+#   tenlives-nidb start   before NetInfo starts: a database that can't be read is replaced by the last good copy, or made anew
+#   tenlives-nidb keep    now and then while the Mac runs: copies the database when it has changed
+N=/var/db/netinfo; D=$N/local.nidb; G=$N/local.good; W=$N/local.copying; X=$N/local.damaged
+SETUP=/var/db/.AppleSetupDone
+
+sum() { cat "$1"/Config "$1"/Store.* 2> /dev/null | cksum; }
+ni() { nicl -raw "$@" < /dev/null 2> /dev/null; }
+# can it be read, and is everything in it that a new one has? (create_nidb makes /printers last)
+good() {
+  [ -s "$1/Config" ] || return 1
+  ni "$1" -read /printers > /dev/null && ni "$1" -read /users/root uid > /dev/null && ni "$1" -read /machines/localhost > /dev/null || return 1
+  for d in users groups services protocols; do [ -n "`ni "$1" -list /$d`" ] || return 1; done
+  for u in `ni "$1" -list /users | awk '{print $2}'`; do ni "$1" -read /users/$u uid > /dev/null || return 1; done
+}
+# a person's account? (the system's own have numbers up to 500)
+person() {
+  for u in `ni "$1" -list /users | awk '{print $2}'`; do
+    i=`ni "$1" -read /users/$u uid | awk '{print $2}'`; [ "${i:-0}" -gt 500 ] 2> /dev/null && return 0
+  done; return 1
+}
+copy() {
+  s=`sum $D`; [ -f $G/sum ] && [ "$s" = "`cat $G/sum`" ] && return 0
+  rm -rf $W; cp -Rp $D $W || return 1
+  # written to while it was copied, or not readable: next time
+  [ "$s" = "`sum $W`" ] && [ "$s" = "`sum $D`" ] && good $W || { rm -rf $W; return 1; }
+  echo "$s" > $W/sum; sync; rm -rf $G; mv $W $G; sync
+}
+
+case "$1" in
+  start)
+    new=
+    if [ -d $D ] && ! good $D; then
+      echo "The user database is damaged."
+      rm -rf $X; mv $D $X; new=1
+      for b in $G $W; do
+        [ -f $b/sum ] && good $b && cp -Rp $b $D && rm -f $D/sum && good $D && { echo "The last good copy is used."; break; }
+        rm -rf $D
+      done
+    fi
+    [ -d $D ] || { [ -d $X ] && echo "A new one is made."; mkdir -p $N; /usr/libexec/create_nidb; new=1; }
+    # nobody left who could log in: the setup assistant asks again
+    [ -n "$new" ] && [ -f $SETUP ] && ! person $D && rm -f $SETUP
+    sync; copy; sync ;;
+  keep) [ -d $D ] && copy ;;
+esac
+exit 0
