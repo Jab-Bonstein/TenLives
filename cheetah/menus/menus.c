@@ -675,7 +675,10 @@ static void render_dialog(void)
 	field(c, ox + r[0], oy + r[1], r[2], r[3], D.pass, 1, D.focus == 1 && !D.busy, (now_ms() / 500) & 1);
 	if (D.other && !D.failed) draw_text(c, ox + r[0] - 3, oy + r[1] + 38, "Leave this empty for an open network.", 11, 0x404040, 255);
 	if (D.busy) draw_text(c, ox + 24, oy + D.h - 25, "Joining\xE2\x80\xA6", 13, 0x000000, 255);
-	else if (D.failed) draw_text(c, ox + 24, oy + D.h - 25, "Could not join. Check the password.", 11, 0x000000, 255);
+	else if (D.failed) {	/* any reason, not only a wrong password */
+		draw_text(c, ox + 24, oy + D.h - 33, "Could not join the network.", 11, 0x000000, 255);
+		draw_text(c, ox + 24, oy + D.h - 18, "Try again, or check the password.", 11, 0x000000, 255);
+	}
 	btn_rect(0, r); aqua_button(c, ox + r[0], oy + r[1], r[2], "Cancel", D.pressBtn == 1 ? B_PRESSED : B_NORMAL);
 	btn_rect(1, r); aqua_button(c, ox + r[0], oy + r[1], r[2], "Join", D.busy || !D.ssid[0] ? B_DISABLED : D.pressBtn == 2 ? B_PRESSED : D.pressBtn == 1 ? B_NORMAL : B_DEFAULT);
 }
@@ -1281,6 +1284,10 @@ int main(int argc, char **argv)
 	open_dialog(0, "linksys"); strcpy(D.pass, "secret12"); render_dialog();
 	L[0] = &D.cv; X[0] = D.x - DL; Y[0] = D.y - DT;
 	snprintf(p, sizeof p, "%s/password_dialog.png", out); composite_png(p, L, X, Y, 1);
+	close_dialog();
+	open_dialog(0, "linksys"); D.failed = 1; render_dialog();
+	L[0] = &D.cv; X[0] = D.x - DL; Y[0] = D.y - DT;
+	snprintf(p, sizeof p, "%s/join_failed.png", out); composite_png(p, L, X, Y, 1);
 	close_dialog();
 	open_dialog(1, 0); strcpy(D.ssid, "Cafe"); render_dialog();
 	L[0] = &D.cv; X[0] = D.x - DL; Y[0] = D.y - DT;
