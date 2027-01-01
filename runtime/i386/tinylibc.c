@@ -85,6 +85,7 @@ int setegid(gid_t g) { return (int)SC(182, g); }
 int seteuid(uid_t u) { return (int)SC(183, u); }
 int stat(const char *p, struct stat *s) { return (int)SC(188, p, s); }
 int fstat(int fd, struct stat *s) { return (int)SC(189, fd, s); }
+int flock(int fd, int how) { return (int)SC(131, fd, how); }
 int lstat(const char *p, struct stat *s) { return (int)SC(190, p, s); }
 long pathconf(const char *p, int n) { return SC(191, p, n); }
 long fpathconf(int fd, int n) { return SC(192, fd, n); }
