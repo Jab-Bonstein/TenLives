@@ -208,6 +208,7 @@ void rt_pdisk_name(uint32_t at);	/* System Preferences.cpatch: Startup Disk pane
 void rt_netpane_status(void);	/* System Preferences.cpatch: Network pane AirPort tab connection state */
 void rt_airport_join_hook(void);	/* Apple80211 WirelessJoinWEP: pass a WPA/WPA2 password through (Drivers/wifi) */
 int rt_sa_wifi(void); int rt_sa_next(void); int rt_sa_film(void); void rt_sa_film_go(void); void rt_sa_film_turn(void);	/* SetupAssistant.cpatch (rt_setup.inc) */
+void rt_inst_failed(void);	/* ... its error page: the reason goes to the log window */
 int rt_on_installer(void);	/* Installer.cpatch: started from the installer drive */
 int rt_inst_second(void); void rt_inst_begin(uint32_t self); void rt_inst_drawn(void); void rt_inst_fraction(void); void rt_inst_seconds(void); int rt_inst_tick(void);	/* Installer.cpatch: one bar */
 extern int rt_desk_pic; void rt_desk_pic_size(void); void rt_desk_pic_src(uint32_t rect); void rt_desk_pic_fill(uint32_t pt);	/* Finder.cpatch */

@@ -41,7 +41,7 @@ static void inst_again(void) {	/* [self performSelector:@selector(_processProgre
 }
 void rt_inst_begin(uint32_t self) {	/* [Progress activate] */
     if (!rt_on_installer()) return;
-    unlink("/private/tmp/tl.done"); unlink("/private/tmp/tl.progress");	/* an earlier try */
+    unlink("/private/tmp/tl.done"); unlink("/private/tmp/tl.progress"); unlink("/private/var/tmp/install.log");	/* an earlier try */
     memset(&inst_p, 0, sizeof inst_p);
     cpu_t saved = C; C.r[1] = (C.r[1] - 1024) & ~15u;
     uint32_t gc = find_export("_objc_getClass"), n[1] = { (uint32_t)(uintptr_t)"NSMutableArray" };
@@ -81,4 +81,24 @@ void rt_inst_drawn(void) {		/* after our refresh: title, status, time and bar dr
     cpu_t saved = C; C.r[1] = (C.r[1] - 1024) & ~15u;
     for (int o = 36; o <= 52; o += o < 44 ? 4 : 8) inst_msg(rt_ld32(inst_self + o), "display", 0);	/* 36 title, 40 status, 44 time, 52 bar */
     C = saved;
+}
+/* [Progress _handleFailure]: Apple's page only says that there were errors.  The Installer's log window (File menu) now says which: the lines
+ * of TenLives' own log about it (tlinstall, bootfiles.sh), or that it was one of Apple's packages. */
+static void inst_say(const char *s) { uint32_t f = find_export("_NSLog"), a[2] = { sa_str("%@"), sa_str(s) }; if (f) rt_guest_call(f, 2, a); }
+void rt_inst_failed(void) {
+    enum { MOST = 1 << 17 }; char *b, l[240]; int fd, n = 0, said = 0;
+    if (!rt_on_installer()) return;
+    cpu_t saved = C; C.r[1] = (C.r[1] - 1024) & ~15u;
+    if ((b = malloc(MOST + 1)) && (fd = open("/private/var/tmp/install.log", 0, 0)) >= 0) { while (n < MOST) { int r = (int)read(fd, b + n, MOST - n); if (r <= 0) break; n += r; } close(fd); }
+    if (b) b[n] = 0;
+    for (char *p = b, *e; b && *p && said < 6; p = *e ? e + 1 : e) {
+        for (e = p; *e && *e != '\n'; e++) ;
+        int k = (int)(e - p); if (k > 200) k = 200;
+        memcpy(l, p, k); l[k] = 0;
+        if (strncmp(l, "PROBLEM: ", 9) && !strstr(l, "could not be") && !strstr(l, "no disk is mounted")) continue;
+        if (!said++) inst_say("Why the installation stopped:");
+        inst_say(strncmp(l, "PROBLEM: ", 9) ? l : l + 9);
+    }
+    if (!said) inst_say("Why the installation stopped: one of Apple's own packages could not be installed. The disk may be full or damaged: erase it with Disk Utility and try again.");
+    free(b); C = saved;
 }

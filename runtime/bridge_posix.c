@@ -1284,6 +1284,9 @@ static int bsd_darwin1(uint32_t num, const uint32_t *a, int *handled) {
 }
 #endif
 
+#ifdef DARWIN1_KERNEL
+#include "rt_lslists.inc"
+#endif
 static int bsd(uint32_t num, const uint32_t *a) {
     int r;
     ssize_t n;
@@ -1354,12 +1357,19 @@ static int bsd(uint32_t num, const uint32_t *a) {
                 }
                 rt_log("[route] write type %u len %u msglen %u ver %u flags %x addrs %x%s\n", rb[3], a[2], ml, rb[2], fl, ad, sb); }
             n = write((int)a[0], rb, a[2]); if (n < 0) rt_log("[route] write -> errno %d\n", errno); RET(n); }
+#ifdef DARWIN1_KERNEL
+        /* the installer runs without Apple's pasteboard server; AppKit's words about it filled the Installer's log window and looked like the reason of a failure */
+        if (a[0] == 2 && a[2] < 400 && rt_on_installer()) { char w[400]; memcpy(w, HP(a[1]), a[2]); w[a[2]] = 0; if (strstr(w, "in pbs of server") || strstr(w, "to pbs object")) RET(a[2]); }
+#endif
         n = write((int)a[0], HP(a[1]), a[2]);
         if (a[0] < 1024 && bpf_fds[a[0]]) { static int bw; if (++bw <= 30 || n < 0) rt_log("[bpf] write fd %u len %u -> %ld (errno %d)\n", a[0], a[2], (long)n, n < 0 ? errno : 0); }
         if (n < 0 && errno == EINVAL && a[2] >= 4) { uint8_t *q = HP(a[1]); rt_log("[write] fd %u len %u EINVAL, starts %02x %02x %02x %02x\n", a[0], a[2], q[0], q[1], q[2], q[3]); } if (a[0] == 2) log_stderr(HP(a[1]), a[2]); RET(n);
     case 5: { const char *op = redirect_path(HPATH(GSTR(a[0])));
 #ifdef DARWIN1_KERNEL
         if (op[0] == '/' && (op[1] == 'm' || (op[1] == 'd' && (op[5] == 'k' || op[5] == 'm')))) RET(kmem_open(op, (int)a[1], (int)a[2]));
+#endif
+#ifdef DARWIN1_KERNEL
+        { int w = lsl_which(op); if (w) RET(lsl_open(w, op, (int)a[1], (int)a[2])); }
 #endif
         RET(open(op, (int)a[1], (int)a[2])); }
     case 6: { extern int rt_host_private_fd(int); if (rt_host_private_fd((int)a[0])) RET(0); }	/* runtime log fds */
@@ -1543,7 +1553,11 @@ static int bsd(uint32_t num, const uint32_t *a) {
         RET(n); }
     case 123: RET(fchown((int)a[0], a[1], a[2]));
     case 124: RET(fchmod((int)a[0], (mode_t)a[1]));
+#ifdef DARWIN1_KERNEL
+    case 128: RET(lsl_rename(GSTR(a[0]), GSTR(a[1])));
+#else
     case 128: RET(rename(HPATH(GSTR(a[0])), HPATH(GSTR(a[1]))));
+#endif
     case 136: RET(mkdir(HPATH(GSTR(a[0])), (mode_t)a[1]));
     case 137: RET(rmdir(HPATH(GSTR(a[0]))));
     case 138: { struct timeval tv[2]; if (a[1]) { get_timeval(a[1], &tv[0]); get_timeval(a[1] + 8, &tv[1]); }
