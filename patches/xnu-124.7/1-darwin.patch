@@ -6956,10 +6956,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..f1e2c6e
+index 0000000..c184e62
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3322 @@
+@@ -0,0 +1,3332 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -7437,9 +7437,11 @@ index 0000000..f1e2c6e
 +    bool pairNow() { return pairFor >= 3; }
 +    /* Geyser 3/4 */
 +    SInt32 gBase[30], gCur[30]; bool gHave; volatile bool needReinit;
-+    UInt32 gShape, gNew, gIdle; UInt64 gInitAt; int gAcross;	/* contacts on both axes */
-+    SInt32 gX, gY, gAX, gAY, gBX, gBY, gOX, gOY;	/* places in 1/1600 mm: filtered; slowly and more slowly following; the one the pointer gets */
++    UInt32 gShape, gNew, gIdle; UInt64 gInitAt; int gAcross, gFingers;	/* contacts on both axes */
++    SInt32 gWeight[3];		/* the pressure of those counted downward */
++    SInt32 gX, gY, gAX, gAY, gBX, gBY, gOX, gOY, gRX, gRY;	/* places in 1/1600 mm: filtered; slowly and more slowly following; the one the pointer gets; the last report's */
 +    void geyserPlace(SInt32 tx, SInt32 ty, bool fresh);
++    void geyserShift(SInt32 dx, SInt32 dy) { gX += dx; gAX += dx; gBX += dx; gOX += dx; gRX += dx; gY += dy; gAY += dy; gBY += dy; gOY += dy; gRY += dy; }
 +    void geyser(const UInt8 *d, UInt32 n);
 +    bool geyserFingers(const UInt8 *d, SInt32 *px, int *fx, SInt32 *py, int *fy);
 +    bool touching(const UInt8 *d, UInt32 n);			/* a finger or the button (light-sleep wake) */
@@ -7582,7 +7584,8 @@ index 0000000..f1e2c6e
 +    for (int i = 0; i < 10; i++) gCur[20 + i] = d[2 + i / 2 * 3 + (i & 1)];
 +    if (!gHave || (d[63] & 0x04)) { bcopy(gCur, gBase, sizeof gBase); gHave = true; }
 +    for (int i = 0; i < 30; i++) { SInt32 v = (SInt8)(gCur[i] - gBase[i]); acc[i] = v < 0 ? 0 : v; }
-+    *fx = geyserPeaks(acc, 20, px); *fy = geyserPeaks(acc + 20, 10, py);
++    SInt32 across[3];
++    *fx = geyserPeaks(acc, 20, px, across); *fy = geyserPeaks(acc + 20, 10, py, gWeight);
 +    return *fx && *fy;
 +}
 +
@@ -7593,6 +7596,7 @@ index 0000000..f1e2c6e
 +#define GEY_STILL 288	/* 0.18 mm */
 +void AppleCheetahUSBMouse::geyserPlace(SInt32 tx, SInt32 ty, bool fresh)
 +{
++    gRX = tx; gRY = ty;
 +    if (fresh) { gX = gAX = gBX = gOX = tx; gY = gAY = gBY = gOY = ty; return; }
 +    gAX += (tx - gAX) / 8; gAY += (ty - gAY) / 8; gBX += (gAX - gBX) / 8; gBY += (gAY - gBY) / 8;
 +    SInt32 vx = gAX - gBX, vy = gAY - gBY; if (vx < 0) vx = -vx; if (vy < 0) vy = -vy;
@@ -7624,12 +7628,18 @@ index 0000000..f1e2c6e
 +     * adds a constant. */
 +    bool thumb = fy >= 2 && py[fy - 1] >= 7 * 64 + 16 && py[fy - 1] - py[0] >= 2 * 64 + 32;
 +    int ux = thumb && fx > 1 ? fx - 1 : fx, uy = thumb ? fy - 1 : fy, nf = ux > uy ? ux : uy;
-+    bool over = thumb && fx == 1;		/* finger and thumb in the same columns: one contact across, in the middle of the two */
++    /* finger and thumb in the same columns: one contact across, between the two, and it moves about half as far as the finger does */
++    bool over = thumb && fx == 1 && gWeight[fy - 1] * 2 >= gWeight[0];
 +    UInt32 shape = (over ? 2 : fx) | fy << 4 | (UInt32)thumb << 8;
-+    bool fresh = shape != gShape;
-+    bool more = fx > (int)(gShape & 15) || fy > (int)(gShape >> 4 & 15);
-+    if (fresh && gShape && ++gNew < (more ? 3 : 2)) { track(nlast, lx, ly, b); return; }	/* an odd report or two: everything stays where it is */
-+    gShape = shape; gNew = 0;
++    bool other = shape != gShape, more = fx > (int)(gShape & 15) || fy > (int)(gShape >> 4 & 15);
++    if (other && gShape && ++gNew < (more ? 3 : 2)) {	/* an odd report or two: the pointer goes on as it did */
++        geyserShift((gAX - gBX) / 7, (gAY - gBY) / 7);
++        SInt32 x[8], y[8];
++        for (int i = 0; i < nlast; i++) { x[i] = gOX / 16; y[i] = gOY / 16; }
++        track(nlast, x, y, b); return;
++    }
++    bool fresh = !gShape || nf != gFingers;		/* another number of fingers starts anew.  The thumb coming or going does not: "random delays", issue 15 */
++    gShape = shape; gNew = 0; gFingers = nf;
 +    pair(nf == 2 && uy == 1 && py[0] < 7 * 64 + 16);
 +    /* the place: the mean of the fingers; x512 per sensor = Wellspring's 100 units per mm, and y upward; x16 for the filter */
 +    SInt32 tx = 0, ty = 0;
@@ -7637,9 +7647,9 @@ index 0000000..f1e2c6e
 +    if (over) tx *= 2;
 +    for (int i = 0; i < uy; i++) ty -= py[i];
 +    tx = tx * 128 / ux; ty = ty * 128 / uy;
-+    if (!fresh && fx != gAcross) {	/* the finger comes to or leaves the thumb's columns: everything moves along */
-+        SInt32 by = tx - gX; gX += by; gAX += by; gBX += by; gOX += by;
-+        for (int i = 0; i < nlast; i++) lx[i] = gOX / 16;
++    if (!fresh && (other || fx != gAcross)) {	/* the thumb is in the sums now, or no longer: the place moves, the pointer does not */
++        geyserShift(tx - gRX - (gAX - gBX) / 7, ty - gRY - (gAY - gBY) / 7);	/* (a seventh of that distance: the movement of one report) */
++        for (int i = 0; i < nlast; i++) { lx[i] = gOX / 16; ly[i] = gOY / 16; }
 +    }
 +    gAcross = fx;
 +    SInt32 ex = tx - gX, ey = ty - gY;
@@ -10284,10 +10294,10 @@ index 0000000..f1e2c6e
 +}
 diff --git a/iokit/Drivers/usb/CheetahInput.inc b/iokit/Drivers/usb/CheetahInput.inc
 new file mode 100644
-index 0000000..bc5e733
+index 0000000..a015a70
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahInput.inc
-@@ -0,0 +1,640 @@
+@@ -0,0 +1,637 @@
 +/* CheetahInput.inc -- included by AppleCheetahUSB.cpp (Dec 19).
 + *
 + *  1. A small HID report-descriptor parser: finds the modifier byte, key array and Apple's Fn bit in a keyboard's
@@ -10895,9 +10905,9 @@ index 0000000..bc5e733
 +#define GEY_MIN 5
 +#define GEY_DIP 8
 +#define GEY_SUM 10	/* less pressure than this in all is no finger */
-+static int geyserPeaks(const SInt32 *v, int n, SInt32 *at)
++static int geyserPeaks(const SInt32 *v, int n, SInt32 *at, SInt32 *weight)
 +{
-+    int found = 0; SInt32 weight[3], most = 0;
++    int found = 0, kept = 0; SInt32 most = 0;
 +    for (int i = 0; i < n && found < 3; ) {
 +        if (v[i] < GEY_MIN) { i++; continue; }
 +        int end = i; while (end < n && v[end] >= GEY_MIN) end++;	/* a group of pressed sensors: i ..< end */
@@ -10921,12 +10931,9 @@ index 0000000..bc5e733
 +        }
 +        i = end;
 +    }
-+    if (n == 20) {	/* across: what has less than a sixth of the strongest one's pressure is the tremble of a few sensors, no finger */
-+        int kept = 0;
-+        for (int i = 0; i < found; i++) if (weight[i] * 6 >= most) at[kept++] = at[i];
-+        found = kept;
-+    }
-+    return found;
++    /* what has far less pressure than the strongest one is no finger: the tremble of a few sensors, or a finger or thumb that only brushes the pad */
++    for (int i = 0; i < found; i++) if (weight[i] * (n == 20 ? 3 : 6) >= most) { weight[kept] = weight[i]; at[kept++] = at[i]; }
++    return kept;
 +}
 diff --git a/iokit/Drivers/usb/CheetahSPI.inc b/iokit/Drivers/usb/CheetahSPI.inc
 new file mode 100644
