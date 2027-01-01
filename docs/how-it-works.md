@@ -373,6 +373,21 @@ still refuses to mount it, and the newer system puts it right the next time it s
 Enlarging the welcome film is optional. Two small neural networks, made for this one film, enlarge it from 400×300 to 800×600 and double its frame rate. They
 run on your Mac, on the film from your disc.
 
+## New versions of the app
+
+When TenLives is opened, and whenever it comes back to its first screen, it reads `updates/app-1.txt` from this repository: the newest version, the size and SHA-256
+of its zip, and its new features. GitHub sees an ordinary download. The app sends nothing about the Mac.
+
+The file ends with an ECDSA P-256 signature, and the app has the public key. It ignores a list that isn't signed with our key, so changing a file on GitHub isn't
+enough to send out a program.
+
+A new version is only offered on the first screen, never while a disk is being made. After **Update**, the app downloads the zip next to itself, on the same disk,
+compares its SHA-256, unpacks it and checks the code signature. Then the two apps change places with one system call (`renamex_np` with `RENAME_SWAP`), so there is
+a complete TenLives in the folder at every moment. The app quits, and a small shell command deletes the old version and opens the new one.
+
+An app opened straight from Downloads runs from a read-only copy that macOS makes (App Translocation). The updater asks the system for the original place and replaces
+the app there. If it can't write to that folder, it says so and changes nothing.
+
 ## What doesn't work, and why
 
 | | |
