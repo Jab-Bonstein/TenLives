@@ -28986,7 +28986,7 @@ index f7f4e6e..ac585e6 100644
  #endif /* i386 */
  ")";
 diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
-index b161dbf..9a66f68 100644
+index b161dbf..2a89d66 100644
 --- a/iokit/bsddev/IOKitBSDInit.cpp
 +++ b/iokit/bsddev/IOKitBSDInit.cpp
 @@ -28,6 +28,7 @@
@@ -28997,7 +28997,7 @@ index b161dbf..9a66f68 100644
  
  #include <sys/disklabel.h>
  
-@@ -274,6 +275,133 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
+@@ -274,6 +275,135 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
  
  }
  
@@ -29107,17 +29107,18 @@ index b161dbf..9a66f68 100644
 + */
 +extern "C" {
 +extern volatile unsigned int cheetah_disk_moves; extern unsigned int cheetah_disk_errors;	/* AppleCheetahDiskCache.cpp */
-+extern int cheetah_console_waiting( void ); extern void cheetah_console_replay( int lines );	/* video_console.c */
++extern int cheetah_console_waiting( void ); extern void cheetah_console_hold( void ); void cheetah_console_replay( int lines );	/* video_console.c */
 +}
 +static void cheetah_start_watch( void * )
 +{
-+    enum { kStep = 5, kIdle = 60 / kStep, kLong = 300 / kStep, kFew = 40 };
-+    unsigned int was[ kIdle ]; int n = 0, v = 0;
++    enum { kStep = 5, kIdle = 60 / kStep, kLong = 300 / kStep, kFew = 40, kBad = 10 };
++    unsigned int was[ kIdle ], bad[ kIdle ]; int n = 0, v = 0;
 +    for( ;; n++) {
-+        was[ n % kIdle ] = cheetah_disk_moves;
++        was[ n % kIdle ] = cheetah_disk_moves; bad[ n % kIdle ] = cheetah_disk_errors;
 +        IOSleep( kStep * 1000 );
 +        if( !cheetah_console_waiting()) return;
-+        if( n + 1 >= kLong || (n + 1 >= kIdle && cheetah_disk_moves - was[ (n + 1) % kIdle ] < kFew)) break;
++        if( n + 1 >= kLong || (n + 1 >= kIdle && (cheetah_disk_moves - was[ (n + 1) % kIdle ] < kFew
++         || cheetah_disk_errors - bad[ (n + 1) % kIdle ] >= kBad))) break;
 +    }
 +    PE_initialize_console( (PE_Video *) 0, PE_parse_boot_arg( "keepconsole", &v ) ? kPETextScreen : kPETextMode );
 +    IOLog( "\n\nMac OS X is not getting on with starting up. It keeps trying.\n" );
@@ -29126,12 +29127,13 @@ index b161dbf..9a66f68 100644
 +    IOLog( "A photo of this screen helps to find the reason. The last messages:\n\n" );
 +    cheetah_console_replay( 24 );
 +    IOLog( "\n" );
++    cheetah_console_hold();	/* programs that crash again and again would push it off the screen */
 +}
 +
  kern_return_t IOFindBSDRoot( char * rootName,
  				dev_t * root, u_int32_t * oflags )
  {
-@@ -296,8 +424,12 @@ kern_return_t IOFindBSDRoot( char * rootName,
+@@ -296,8 +426,12 @@ kern_return_t IOFindBSDRoot( char * rootName,
  
      static int		mountAttempts = 0;
  
@@ -29145,7 +29147,7 @@ index b161dbf..9a66f68 100644
  
      str = (char *) IOMalloc( kMaxPathBuf + kMaxBootVar );
      if( !str)
-@@ -380,7 +512,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
+@@ -380,7 +514,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
  
      IOService::waitForService(IOService::serviceMatching("IOMediaBSDClient"));
  
@@ -30155,7 +30157,7 @@ index 1e43a84..28656ec 100644
  char *
  machine_boot_info(char *buf, vm_size_t size)
 diff --git a/osfmk/i386/AT386/video_console.c b/osfmk/i386/AT386/video_console.c
-index c795dad..db099d2 100644
+index c795dad..a77f0b4 100644
 --- a/osfmk/i386/AT386/video_console.c
 +++ b/osfmk/i386/AT386/video_console.c
 @@ -107,6 +107,11 @@
@@ -30375,7 +30377,7 @@ index c795dad..db099d2 100644
  
      if (vinfo.v_depth >= 8) {
          vinfo.v_rowscanbytes = (vinfo.v_depth / 8) * vinfo.v_width;
-@@ -1828,6 +1893,21 @@ vc_progress_initialize( vc_progress_element * desc,
+@@ -1828,6 +1893,23 @@ vc_progress_initialize( vc_progress_element * desc,
  
  extern int disableConsoleOutput;
  
@@ -30385,6 +30387,8 @@ index c795dad..db099d2 100644
 +void cheetah_console_keep(char c) { kept[kept_n++ % KEPT] = c; }
 +/* the Happy Mac with its wait cursor is on the screen: no window server yet */
 +int cheetah_console_waiting(void) { return vc_acquired && vc_graphics_mode && vc_progress_enable; }
++/* no more text until the window server or a panic takes the screen */
++void cheetah_console_hold(void) { disableConsoleOutput = TRUE; }
 +/* the last lines of it, at most as many as asked for; the caller has switched to text */
 +void cheetah_console_replay(int lines)
 +{
@@ -30397,7 +30401,7 @@ index c795dad..db099d2 100644
  void vc_clear_screen( void )
  {
      vc_ops.hide_cursor(x, y);
-@@ -1937,4 +2017,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
+@@ -1937,4 +2019,15 @@ initialize_screen(Boot_Video * boot_vinfo, int op)
              disableConsoleOutput = TRUE;
              break;
  	}
