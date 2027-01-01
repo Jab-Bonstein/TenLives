@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Mac and send it. It goes to the TenLives reports relay, which emails it on (ReportService).
 @MainActor enum ReportWindow {
     private static var window: NSWindow?
+    static var isOpen: Bool { window?.isVisible ?? false }
     static func show() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: ReportView()))

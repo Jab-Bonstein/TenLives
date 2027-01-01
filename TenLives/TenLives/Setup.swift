@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) { Task { @MainActor in AppShelf.tidy(); SelfTest.walkIfAsked() } }
 
     func applicationWillTerminate(_ note: Notification) {
-        MainActor.assumeIsolated { Setup.shared.apps.cancelAll(); InstallerCheck.ejectOpened() }
+        MainActor.assumeIsolated { Setup.shared.apps.cancelAll(); InstallerCheck.ejectOpened(); Updater.shared.quitting() }
     }
 
     /// Closing the window lets a build go on; a click on the Dock icon brings the window back.

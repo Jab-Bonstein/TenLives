@@ -36,6 +36,7 @@ struct ReportCommands: Commands {
 /// Screens slide left as you go forward, right as you go back.
 struct RootView: View {
     @ObservedObject private var setup = Setup.shared
+    @ObservedObject private var updater = Updater.shared
     @State private var choosingInstaller = false
 
     /// The sky belongs to the welcome and timeline; the setup steps use the plain window background.
@@ -55,7 +56,9 @@ struct RootView: View {
             .ignoresSafeArea()
             .animation(.soft(0.45), value: onSetupStep)
         }
-        .onAppear { if CommandLine.arguments.contains("-report") { ReportWindow.show() } }
+        .onAppear { if CommandLine.arguments.contains("-report") { ReportWindow.show() }; if setup.screen == .welcome { updater.look() } }
+        .changed(setup.screen) { if $0 == .welcome { updater.look() } }
+        .sheet(isPresented: $updater.showing) { UpdateView(updater: updater) }
         .fileImporter(isPresented: $choosingInstaller, allowedContentTypes: installerTypes) { result in
             if case .success(let url) = result { setup.verify(url) }
         }

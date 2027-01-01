@@ -89,6 +89,11 @@ enum SelfTest {
                     if let t = r.nsImage?.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: Kit.url("build/report.png")) }
                 case "disks": for d in await Task.detached(operation: { ExternalDisk.list() }).value { print(d.id, d.name, d.sizeText, d.contents, separator: " | ") }
                 case "ready": s.go(.ready)
+                case "welcome": s.go(.welcome, back: true)
+                case "update": Updater.shared.update()
+                case "later": Updater.shared.later()
+                case "cancel": Updater.shared.cancel()
+                case "updates": let u = Updater.shared; print("update: shown \(u.showing), \(u.state), found \(u.found?.version ?? "none"), \(u.pace.percent)%, \(u.shownBytes) bytes")
                 case "back": s.back()
                 case "quit": AppDelegate.sure = true; RunLoop.main.perform { NSApp.terminate(nil) }      // from the run loop, like the menu
                 case let k where k.hasPrefix("cmd-"):                       // Command and a key, to its own window only
@@ -109,14 +114,14 @@ enum SelfTest {
     /// a script like the build: a helper in its own session, one that ignores "please end", one whose parent has already gone, and a tidy ending
     private static let script = """
     import json, os, signal, subprocess, sys, time
-    d = sys.argv[1]; beat = "import os,signal,sys,time\\nif sys.argv[2] == 'deaf': signal.signal(signal.SIGTERM, signal.SIG_IGN)\\nn = 0\\nwhile 1:\\n n += 1; open(sys.argv[1], 'w').write(str(n)); time.sleep(0.05)"
+    d = sys.argv[1]; beat = "import os,signal,sys,time\\nif sys.argv[2] == 'deaf': signal.signal(signal.SIGTERM, signal.SIG_IGN)\\nn = 0\\nwhile 1:\\n n += 1; open(sys.argv[1] + '~', 'w').write(str(n)); os.replace(sys.argv[1] + '~', sys.argv[1]); time.sleep(0.05)"
     if sys.argv[2] == "fail": raise SystemExit("it broke")
     if sys.argv[2] == "fine": json.dump({"overall": 1, "message": "ready", "done": True, "steps": []}, open(d + "/stages.json", "w")); raise SystemExit(0)
     P = [subprocess.Popen([sys.executable, "-c", beat, d + "/own", "x"], start_new_session=True), subprocess.Popen([sys.executable, "-c", beat, d + "/deaf", "deaf"]),
          subprocess.Popen(["/bin/sh", "-c", '"$1" -c "$2" "$3" x & sleep 2.5', "sh", sys.executable, beat, d + "/orphan"])]
     def bye(*_): time.sleep(1); json.dump({"overall": 0.5, "message": "tidied", "steps": []}, open(d + "/stages.json", "w")); raise SystemExit(143)
     signal.signal(signal.SIGTERM, bye); n = 0
-    while 1: n += 1; open(d + "/main", "w").write(str(n)); time.sleep(0.05)
+    while 1: n += 1; open(d + "/main~", "w").write(str(n)); os.replace(d + "/main~", d + "/main"); time.sleep(0.05)
     """
 
     @MainActor private static func run() async -> Bool {

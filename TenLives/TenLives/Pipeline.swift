@@ -40,7 +40,7 @@ enum Kit {
 
     private static let leftover = "Old ", deleting = DispatchGroup()
     /// a second copy of the app that is open right now may be working in there
-    private static var anotherIsOpen: Bool {
+    static var anotherIsOpen: Bool {
         guard let id = Bundle.main.bundleIdentifier else { return false }
         return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { $0.processIdentifier != getpid() && !$0.isTerminated }
     }
