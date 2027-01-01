@@ -18,7 +18,7 @@ import textpatches, libs_id
 DEV, PLAN = "--dev" in sys.argv, "--plan" in sys.argv
 JOBS = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 5
 B = "build/cheetah"; FULL = "sysroot/cheetah-10.0.3-full"; OUT = B + "/system"; shutil.rmtree(OUT + "/parts", ignore_errors=True)		# (what an earlier TenLives left half packed)
-KERNEL = B + "/mach_kernel.power98"			# pinned by name, not "whatever was built last" (89 without our test recorder; 93: asks a base station more than once; 97: Retina, keyboards of 2015, says so when the start disk is missing)
+KERNEL = B + "/mach_kernel.power100"			# pinned by name, not "whatever was built last" (89 without our test recorder; 93: asks a base station more than once; 97: Retina, keyboards of 2015, says so when the start disk is missing)
 CARBON = "/System/Library/Frameworks/Carbon.framework/Versions/A/Support/"
 items = {}		# path -> dict(type, mode, uid, gid, flags, src | data | link)
 warn = []
@@ -129,7 +129,7 @@ if EXP and os.path.isdir(PTX) and os.listdir(PTX):
 own("/mach_kernel", KERNEL, mode=0o644); own("/Library/TenLives/Current/mach_kernel", KERNEL, mode=0o644)
 for d, s in {"webbridge": "build/webbridge/cheetah/webbridge", "webtext": "build/webbridge/cheetah/webtext", "tenlives-dnsfirst": "webbridge/tenlives-dnsfirst",
              "tenlives-fatput": B + "/remote/fatput", "tenlives-loginwatch": B + "/loginwatch/tenlives-loginwatch", "tenlives-keep": "cheetah/loginwatch/tenlives-keep",
-             "tenlives-hudart": B + "/hudart/tenlives-hudart", "tenlives-swap": B + "/remote/swapfiles", "tenlives-menus": B + "/menus/tenlives-menus",
+             "tenlives-hudart": B + "/hudart/tenlives-hudart", "tenlives-swap": B + "/remote/swapfiles", "tenlives-nidb": "cheetah/startupitems/tenlives-nidb", "tenlives-menus": B + "/menus/tenlives-menus",
              "tenlives-translate": B + "/translate/tenlives-translate", "tenlives-film": B + "/setup/tlfilm"}.items(): own("/usr/libexec/" + d, s)
 own("/usr/bin/wifijoin", B + "/remote/wifijoin", mode=0o4755); own("/usr/sbin/nettime", B + "/remote/nettime"); own("/usr/sbin/wifipower", B + "/remote/wifipower")
 SI = "/Library/StartupItems/"
@@ -138,7 +138,7 @@ for n, d, f in (("NetTime", "cheetah/nettime", "NetTime"), ("LoginWatch", "cheet
 for n in ("WebBridge", "TenLivesUpdate"):
     text(SI + f"{n}/{n}", open(f"cheetah/startupitems/{n}/{n}").read()); text(SI + n + "/StartupParameters.plist", open(f"cheetah/startupitems/{n}/StartupParameters.plist").read(), 0o644)
 TL = "/Library/TenLives/"
-text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.0.4") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
+text(TL + "version", os.environ.get("TENLIVES_VERSION", "1.0.5") + "\n", 0o644); text(TL + "menus.conf", "battery=percent\n", 0o644, flags="k")
 if os.path.isfile("build/lionart/HUDArt.bin"): own(TL + "HUDArt.bin", "build/lionart/HUDArt.bin", mode=0o644)
 else: warn.append("no Lion menu art (TenLives' own icons are used)")
 if os.path.isfile("build/macfonts/index"):

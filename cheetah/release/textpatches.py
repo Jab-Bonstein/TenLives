@@ -4,6 +4,10 @@ RC_SWAP = """# Cheetah: dynamic_pager can't grow swap yet (its low-swap trigger 
 # that are there from the last start and makes one when there is none (four with little memory); tenlives-keep adds more when needed.
 /usr/libexec/tenlives-swap start || dynamic_pager -H 40000000 -L 2000000000 -S 80000000 -F ${swapdir}/swapfile
 """
+NIDB = """# Cheetah: a database left half-written by a power cut is replaced (without this the start waited for it for ever)
+[ -x /usr/libexec/tenlives-nidb ] && /usr/libexec/tenlives-nidb start
+if [ ! -d /var/db/netinfo/local.nidb ]; then
+"""
 NIBINDD = """# Cheetah: debug mode (-d) stays in the foreground -- the normal fork + "signal the parent"
 # start-up shut NetInfo down right away on Cheetah x86. Run it in the background and give
 # netinfod a moment to register before lookupd and the first-boot account need it.
@@ -26,7 +30,7 @@ EDITS = {
         ("    rm -rf ${swapdir}/swap*", "    : # Cheetah: the swap files stay and are used again (tenlives-swap): new ones take a hard disk minutes\n"),
         ("dynamic_pager -H 40000000 -L 160000000 -S 80000000 -F ${swapdir}/swapfile", RC_SWAP),
         ("SystemStarter ${VerboseFlag}", "# Cheetah: text-mode SystemStarter (the QuartzDisplay plugin crashes)\nSystemStarter -v\n")],
-    "/System/Library/StartupItems/DirectoryServices/DirectoryServices": [("nibindd", NIBINDD), ("lookupd", LOOKUPD)],
+    "/System/Library/StartupItems/DirectoryServices/DirectoryServices": [("if [ ! -d /var/db/netinfo/local.nidb ]; then", NIDB), ("nibindd", NIBINDD), ("lookupd", LOOKUPD)],
     "/System/Library/StartupItems/Network/Network": [
         ("ipconfig waitall > /dev/null 2>&1", '# Cheetah: no network driver yet -- "ipconfig waitall" waited 61 s for nothing\n# ipconfig waitall > /dev/null 2>&1\n')],
     "/usr/libexec/create_nidb": [
