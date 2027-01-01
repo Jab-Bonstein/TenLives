@@ -1,5 +1,5 @@
 0x60301f54 if (rt_on_installer()) (&C)->r[3] = 1;	/* Progress _handleSuccess, willRebootAtFinish: "Restart" and the countdown */
-0x603021f8 if (rt_on_installer()) (&C)->r[3] = 0;	/* Progress _handleFailure, [rootVolume isWritable]: "Restart", not "Close" */
+0x603021f8 if (rt_on_installer()) { rt_inst_failed(); (&C)->r[3] = 0; }	/* Progress _handleFailure, [rootVolume isWritable]: "Restart", not "Close" */
 0x60403054 if (rt_on_installer()) (&C)->r[3] = 0;	/* Splash [Authorization canActivate]: no password page on the installer (it runs as root, there are no users). Dec 24: here, not only in the bundle, which is built in from the sysroot */
 0x60300cb8 rt_inst_begin((&C)->r[29]);	/* Progress activate: forget the progress files of an earlier try */
 0x60301754 if (rt_inst_tick()) goto L_60301760;	/* Progress _processProgressChanged: look again every second while TenLives' part runs */
