@@ -67,7 +67,7 @@ static int verify(unsigned k, uint32_t B) {
     for (uint32_t o = 0; o + 4 <= p->size; o += step) {
         uint32_t v;
         n++;
-        if (probe32(B + o, &v)) { faults++; if (!first_o) first_o = o; continue; }
+        if (probe32(B + o, &v)) { faults++; if (!first_o) first_o = o; break; }	/* one is enough: each costs a signal */
         if (v != L32(p->base + o)) { if (!bad) { first_o = o; first_m = v; first_t = L32(p->base + o); } bad++; }
     }
     int ok = !faults && bad * 16 <= n;	/* at least ~94% equal */
@@ -124,6 +124,39 @@ uint32_t rt_eh_func(uint32_t pc) {
     }
     return 0;
 }
+/* Which eight instructions in a row occur anywhere in the translated containers: two bits per hash, 8 MB. An app that somebody added has thousands of
+ * functions that are in none of them, and each one cost a search through all 4.5 million words. Made once, by the first app that needs it */
+#define CFM_BITS 26
+#define CFM_M 0x9E3779B1u
+#define CFM_M8 (CFM_M2 * CFM_M2 * CFM_M2 * CFM_M2)
+#define CFM_M2 (CFM_M * CFM_M)
+static uint32_t *cfm_bits; static volatile int cfm_bits_state; static volatile unsigned cfm_searches;
+static inline uint32_t cfm_bit1(uint32_t h) { h ^= h >> 15; h *= 0x85EBCA6Bu; return (h ^ h >> 13) >> (32 - CFM_BITS); }
+static inline uint32_t cfm_bit2(uint32_t h) { h ^= h >> 13; h *= 0xC2B2AE35u; return (h ^ h >> 16) >> (32 - CFM_BITS); }
+static void cfm_bits_make(void) {
+    if (!__sync_bool_compare_and_swap(&cfm_bits_state, 0, 1)) return;	/* another thread makes it: search the long way meanwhile */
+    uint32_t *m = mmap(0, 1u << (CFM_BITS - 3), 3, 0x1002 /* MAP_ANON|MAP_PRIVATE */, -1, 0), n = 0;
+    if (m == (uint32_t *)-1) return;
+    for (unsigned k = 0; k < NPEF; k++) {
+        const struct rt_pef *p = &PEF_TABLE[k]; if (p->size < 32) continue;
+        uint32_t h = 0;
+        for (uint32_t o = 0; o < 28; o += 4) h = h * CFM_M + L32(p->base + o);
+        for (uint32_t o = 0; o + 32 <= p->size; o += 4, n++) {	/* h: the eight words at o */
+            h = h * CFM_M + L32(p->base + o + 28) - (o ? L32(p->base + o - 4) * CFM_M8 : 0);
+            uint32_t b = cfm_bit1(h), c = cfm_bit2(h);
+            m[b >> 5] |= 1u << (b & 31); m[c >> 5] |= 1u << (c & 31);
+        }
+    }
+    cfm_bits = m; __sync_synchronize(); cfm_bits_state = 2;
+    rt_log("[cfm] list of the %u known places made\n", n);
+}
+static int cfm_maybe(const uint32_t w[8]) {	/* 0: these eight words are nowhere in the containers */
+    if (cfm_bits_state == 0 && ++cfm_searches > 16) cfm_bits_make();
+    if (cfm_bits_state != 2) return 1;
+    uint32_t h = 0; for (int i = 0; i < 8; i++) h = h * CFM_M + w[i];
+    uint32_t b = cfm_bit1(h), c = cfm_bit2(h);
+    return (cfm_bits[b >> 5] >> (b & 31) & 1) && (cfm_bits[c >> 5] >> (c & 31) & 1);
+}
 uint32_t rt_cfm_redirect(uint32_t addr) {
     if (!NPEF || (addr & 3)) return 0;
     for (unsigned k = 0; k < NPEF; k++) {
@@ -151,7 +184,7 @@ uint32_t rt_cfm_redirect(uint32_t addr) {
     static struct { uint32_t addr, w0, w1; } miss[2048];
     unsigned h = (addr >> 2) & 2047;
     if (miss[h].addr == addr && miss[h].w0 == w[0] && miss[h].w1 == w[1]) return 0;
-    for (unsigned k = 0; k < NPEF; k++) {
+    for (unsigned k = cfm_maybe(w) ? 0 : NPEF; k < NPEF; k++) {
         const struct rt_pef *p = &PEF_TABLE[k];
         if (p->size < 32) continue;
         for (uint32_t o = 0; o + 32 <= p->size; o += 4) {

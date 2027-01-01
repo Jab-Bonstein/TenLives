@@ -46,6 +46,34 @@ static uint32_t xfull(const struct xrec *r, uint32_t A) {
     return h;
 }
 
+/* Is the code at A the one this record was made from? The record can be longer than what is there: a function that begins the same but is shorter, near
+ * the end of a small plug-in, and the comparison ran off the end of the app's memory (Jan 1, 2027: iTunes 1.1.1, added after the installation, quit while it
+ * loaded its plug-ins). Memory that is not there = another function. Nothing is done here that a jump out of the middle would leave half done. */
+static int xsame(const struct xrec *r, uint32_t A) {
+    jmp_buf pj, *const outer = C.probe_jmp;
+    if (_setjmp(pj)) {
+        static int said;
+        C.probe_jmp = outer;
+        if (said < 4) { said++; rt_log("[ppcx] %08x is not the saved function of %u instructions: the app's memory ends before that\n", A, r->n); }
+        return 0;
+    }
+    C.probe_jmp = &pj; __asm__ volatile ("" ::: "memory");
+    uint32_t h = xfull(r, A); __asm__ volatile ("" ::: "memory");
+    C.probe_jmp = outer;
+    return h == r->fullhash;
+}
+/* the key of the first k instructions at A; 0: there are not that many (the first one is there, and with it the rest of its page) */
+static int xkey_at(uint32_t A, uint32_t k, uint32_t *key) {
+    if ((A & 4095) + 4 * k <= 4096) { *key = xkey(A, k); return 1; }
+    jmp_buf pj, *const outer = C.probe_jmp;
+    if (_setjmp(pj)) { C.probe_jmp = outer; return 0; }
+    C.probe_jmp = &pj; __asm__ volatile ("" ::: "memory");
+    uint32_t h = xkey(A, k); __asm__ volatile ("" ::: "memory");
+    C.probe_jmp = outer;
+    *key = h;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ the index of loaded regions */
 static struct ptx_ent *xidx;		/* open addressing by key; off 0 = free slot */
 static uint32_t xidx_cap;
@@ -108,12 +136,14 @@ static uint32_t xlive_n;
 
 static const struct xrec *xlat_match(const struct xrec *const volatile *tab, uint32_t cap, uint32_t A, uint32_t w0) {
     for (uint32_t k = 4; k >= 1; k--) {
-        uint32_t key = xkey(A, k), h = key % cap;
+        uint32_t key, h;
+        if (!xkey_at(A, k, &key)) continue;
+        h = key % cap;
         for (uint32_t i = 0; i < cap; i++, h = (h + 1) % cap) {
             const struct xrec *r = tab[h];
             if (!r) break;
             if (r->key != key || r->k != k || r->entry_word != w0) continue;
-            if (xfull(r, A) == r->fullhash) return r;
+            if (xsame(r, A)) return r;
         }
     }
     return 0;
@@ -122,13 +152,15 @@ static const struct xrec *xlat_match(const struct xrec *const volatile *tab, uin
 /* the same lookup in the saved file: only records whose key matches are touched (each may be a page-in) */
 static const struct xrec *xlat_match_file(uint32_t A, uint32_t w0) {
     for (uint32_t k = 4; k >= 1; k--) {
-        uint32_t key = xkey(A, k), h = key % xidx_cap;
+        uint32_t key, h;
+        if (!xkey_at(A, k, &key)) continue;
+        h = key % xidx_cap;
         for (uint32_t i = 0; i < xidx_cap; i++, h = (h + 1) % xidx_cap) {
             if (!xidx[h].off) break;
             if (xidx[h].key != key) continue;
             const struct xrec *r = (const struct xrec *)(xfile + xidx[h].off);
             if (r->key != key || r->k != k || r->entry_word != w0 || r->size > xfile_len - xidx[h].off) continue;
-            if (xfull(r, A) == r->fullhash) return r;
+            if (xsame(r, A)) return r;
         }
     }
     return 0;
@@ -331,8 +363,13 @@ static __attribute__((noreturn)) void xlat_worker(void) {
 }
 
 /* ------------------------------------------------------------------ load, save */
+/* everybody may write in the folder: a program of root's only uses a file that root made */
+static int xlat_trusted(void) {
+    struct stat st;
+    return geteuid() != 0 || lstat(xlat_path, &st) != 0 || ((st.st_mode & 0170000) == 0100000 && st.st_uid == 0);
+}
 static void xlat_load(void) {
-    int fd = open(xlat_path, 0);
+    int fd = xlat_trusted() ? open(xlat_path, 0) : -1;
     if (fd < 0) return;
     struct stat st; struct ptx_head h;
     if (fstat(fd, &st) || st.st_size < (long)sizeof h || st.st_size > (long)(2 * PTX_MAX - 1) || read(fd, &h, sizeof h) != sizeof h) { close(fd); return; }
@@ -365,7 +402,7 @@ static void rt_xlat_exit(void) {
     xlat_stop = 1;
     RT_LOCK(xnew_lock);
     if (!xnew_count) { __sync_lock_release(&xnew_lock); return; }	/* nothing new: leave the status file (another app's) */
-    int fd = open(xlat_path, 0x222 /* O_RDWR|O_CREAT|O_EXLOCK: another copy of the app may be quitting too */, 0644);
+    int fd = !xlat_trusted() ? -1 : open(xlat_path, 0x222 /* O_RDWR|O_CREAT|O_EXLOCK: another copy of the app may be quitting too */, 0644);
     if (fd >= 0) {
         struct stat st; struct ptx_head h = { 0 };
         uint32_t len = 0, old = 0;
@@ -442,7 +479,9 @@ static void xlat_init(int argc, char **argv) {
       if (ppcx_app) for (const char *q = p; *q; q++) if (!strncmp(q, ".app/", 5)) { xlat_whole = 1; break; } }
     { int app = xlat_whole; for (const char *q = p; *q && !app; q++) app = !strncmp(q, ".app/", 5); xlat_quiet = !app; }
     ptx_app_name(p, xlat_app, sizeof xlat_app);
-    mkdir(PPCX_DIR, 0777);
+    /* every user's apps are kept there. Without the chmod the folder was 755: root's own programs (loginwindow) make it first, and mkdir takes the umask off.
+     * No app that somebody added after the installation could be saved: translated again at every start, and its functions interpreted (Jan 1, 2027) */
+    mkdir(PPCX_DIR, 0777); chmod(PPCX_DIR, 0777);
     snprintf(xlat_path, sizeof xlat_path, PPCX_DIR "/%s.ptx", xlat_app);
     xlat_live = access("/etc/ppcx.nolive", 0) != 0;	/* default: translations also speed up the run that made them */
     if (xlat_whole) xlat_ahead(p);
