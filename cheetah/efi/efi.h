@@ -109,6 +109,17 @@ typedef struct EFI_GOP {
     EFI_GOP_MODE *Mode;
 } EFI_GOP;
 #define EfiBltVideoFill 0
+
+// ---- Universal Graphics Adapter: what came before the Graphics Output Protocol (Macs up to early 2008) ----
+typedef struct EFI_UGA {
+    EFI_STATUS (*GetMode)(struct EFI_UGA *, uint32_t *W, uint32_t *H, uint32_t *Depth, uint32_t *Hz);
+    EFI_STATUS (*SetMode)(struct EFI_UGA *, uint32_t W, uint32_t H, uint32_t Depth, uint32_t Hz);
+    EFI_STATUS (*Blt)(struct EFI_UGA *, EFI_GOP_PIXEL *, uint32_t Op, UINTN SrcX, UINTN SrcY, UINTN DstX, UINTN DstY, UINTN W, UINTN H, UINTN Delta);
+} EFI_UGA;
+// Apple's own: where the picture is in memory, which UGA doesn't say
+typedef struct APPLE_FB_INFO {
+    EFI_STATUS (*GetInfo)(struct APPLE_FB_INFO *, uint64_t *Base, uint32_t *Size, uint32_t *RowBytes, uint32_t *W, uint32_t *H, uint32_t *Depth);
+} APPLE_FB_INFO;
 #define EfiBltBufferToVideo 2
 
 // ---- Loaded image / file system ----

@@ -7,7 +7,7 @@
  * 0x11000 and its Mach-O segments at their vmaddr (0x100000...). This loader:
  *   1. reads \cheetah\boot.txt and \cheetah\mach_kernel from its own (FAT) partition,
  *   2. starts the first entry at once (timeout=0); Space, Shift, V, M or Escape held down while it starts shows a small menu,
- *   3. picks a 32 bpp GOP mode (1024x768 preferred) for the kernel's boot framebuffer,
+ *   3. picks a 32 bpp GOP mode (1024x768 preferred) for the kernel's boot framebuffer; where there is only the older UGA, the screen as it is,
  *   4. sizes extended memory from the EFI memory map,
  *   5. ExitBootServices, puts the interrupt hardware in the legacy state the 2001 kernel assumes
  *      (local APIC virtual-wire, I/O APIC masked, HPET legacy routing off),
@@ -28,6 +28,8 @@
 static EFI_SYSTEM_TABLE *ST;
 static EFI_BOOT_SERVICES *BS;
 static EFI_GUID GOP_GUID  = {0x9042a9de,0x23dc,0x4a38,{0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
+static EFI_GUID UGA_GUID  = {0x982c298b,0xf4fa,0x41cb,{0xb8,0x38,0x77,0xaa,0x68,0x8f,0xb8,0x39}};
+static EFI_GUID AFB_GUID  = {0xe316e100,0x0751,0x4c49,{0x90,0x56,0x48,0x6c,0x7e,0x47,0x29,0x03}};
 static EFI_GUID LIMG_GUID = {0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static EFI_GUID SFS_GUID  = {0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static EFI_GUID CONCTL_GUID = {0xf42f7782,0x012e,0x4c12,{0x99,0x56,0x49,0xf9,0x43,0x04,0xf7,0x21}};
@@ -365,10 +367,59 @@ static int retina(void) {
     return fb_w >= 2304 && fb_h >= 1440 && !(fb_w == 2560 && fb_h == 1440);
 }
 
-static void pick_mode(void) {
-    EFI_GOP *gop = 0;
-    if (EFI_ERROR(BS->HandleProtocol(ST->ConsoleOutHandle, &GOP_GUID, (void **)&gop)) || !gop)
-        if (EFI_ERROR(BS->LocateProtocol(&GOP_GUID, 0, (void **)&gop)) || !gop) halt("no graphics (GOP)");
+/* Macs up to early 2008 (issue 8: MacBook Pro mid 2007 and early 2008) have no GOP, only its forerunner UGA. That one draws, but doesn't say
+ * where the picture is in memory. Apple's firmware has a protocol of its own for that; its answer is checked by drawing a dot and looking for
+ * it there, and if it is wrong or missing the dot is looked for in the memory of the graphics card. The screen keeps the size it has. */
+static EFI_UGA *uga;
+static void dot(uint32_t y, uint32_t c) {
+    EFI_GOP_PIXEL p = { (uint8_t)c, (uint8_t)(c >> 8), (uint8_t)(c >> 16), 0 };
+    uga->Blt(uga, &p, EfiBltVideoFill, 0, 0, 0, y, 1, 1, 0);
+}
+static uint32_t at(uint64_t a) { return *(volatile uint32_t *)(UINTN)a & 0xffffff; }
+/* is the first point of line y at this address? */
+static int shows(uint64_t a, uint32_t y) { dot(y, 0x12a65c); if (at(a) != 0x12a65c) return 0; dot(y, 0xe35917); return at(a) == 0xe35917; }
+static uint32_t line_len(uint64_t base, uint32_t w) {
+    dot(1, 0x12a65c);
+    for (uint32_t n = w * 4; n <= w * 4 + 16384; n += 4)
+        if (at(base + n) == 0x12a65c) { if (shows(base + n, 1)) return n; dot(1, 0x12a65c); }
+    return 0;
+}
+static uint32_t pci32(uint32_t dev, uint32_t reg) {
+    uint32_t v; __asm__ volatile("outl %%eax, %%dx" :: "a"(0x80000000u | dev << 8 | reg), "d"((uint16_t)0xcf8));
+    __asm__ volatile("inl %%dx, %%eax" : "=a"(v) : "d"((uint16_t)0xcfc)); return v;
+}
+static uint64_t find_picture(void) {
+    for (uint32_t dev = 0; dev < 0x10000; dev++) {		/* bus, device, function */
+        if ((dev & 7) && !(pci32(dev & ~7u, 0x0c) & 0x800000)) { dev |= 7; continue; }	/* only one function */
+        if (pci32(dev, 0) == 0xffffffff) { if (!(dev & 7)) dev |= 7; continue; }
+        if (pci32(dev, 8) >> 24 != 3 || !(pci32(dev, 4) & 2)) continue;		/* graphics cards whose memory is switched on */
+        for (uint32_t r = 0x10; r < 0x28; r += 4) {
+            uint32_t b = pci32(dev, r); int wide = !(b & 1) && (b & 6) == 4;
+            uint32_t high = wide ? pci32(dev, r + 4) : 0; if (wide) r += 4;
+            if ((b & 9) != 8 || !(b & ~15u) || high) continue;		/* picture memory is "prefetchable", registers are not */
+            uint64_t from = b & ~15u; dot(0, 0x12a65c);
+            for (uint64_t a = from; a < from + (16 << 20); a += 4096)
+                if (at(a) == 0x12a65c) { if (shows(a, 0)) return a; dot(0, 0x12a65c); }
+        }
+    }
+    return 0;
+}
+static int old_screen(void) {
+    APPLE_FB_INFO *info = 0; uint64_t base = 0; uint32_t size = 0, row = 0, w = 0, h = 0, depth = 0, hz = 0; uga = 0;
+    if (EFI_ERROR(BS->HandleProtocol(ST->ConsoleOutHandle, &UGA_GUID, (void **)&uga)) || !uga)
+        if (EFI_ERROR(BS->LocateProtocol(&UGA_GUID, 0, (void **)&uga))) uga = 0;
+    if (EFI_ERROR(BS->LocateProtocol(&AFB_GUID, 0, (void **)&info)) || !info || EFI_ERROR(info->GetInfo(info, &base, &size, &row, &w, &h, &depth))
+        || depth != 32 || base >> 32 || w < 640 || h < 480 || row < w * 4) base = 0;
+    if (uga) {
+        if (!base && (EFI_ERROR(uga->GetMode(uga, &w, &h, &depth, &hz)) || w < 640 || h < 480 || w > 8192 || h > 8192)) return 0;
+        if (!base || !shows(base, 0)) { base = find_picture(); row = 0; }
+        if (base && (!row || !shows(base + row, 1))) row = line_len(base, w);
+    }
+    if (!base || !row) return 0;
+    fb_base = (uint32_t)base; fb_w = w; fb_h = h; fb_rowbytes = row; return 1;
+}
+
+static void new_screen(EFI_GOP *gop) {
     int best = -1; uint32_t bestscore = 0;
     fb_w = gop->Mode->Info->HorizontalResolution; fb_h = gop->Mode->Info->VerticalResolution;
     int now = retina() ? (int)gop->Mode->Mode : -1;	/* the firmware shows a Retina screen's own size: keep that one, also when smaller ones are offered */
@@ -389,6 +440,13 @@ static void pick_mode(void) {
     if (gop->Mode->FrameBufferBase >> 32) halt("framebuffer above 4 GB");
     fb_base = (uint32_t)gop->Mode->FrameBufferBase; fb_w = i->HorizontalResolution; fb_h = i->VerticalResolution;
     fb_rowbytes = i->PixelsPerScanLine * 4;
+}
+
+static void pick_mode(void) {
+    EFI_GOP *gop = 0;
+    if (EFI_ERROR(BS->HandleProtocol(ST->ConsoleOutHandle, &GOP_GUID, (void **)&gop)) || !gop)
+        if (EFI_ERROR(BS->LocateProtocol(&GOP_GUID, 0, (void **)&gop))) gop = 0;
+    if (gop) new_screen(gop); else if (!old_screen()) halt("no graphics (neither GOP nor UGA)");
     /* the Mac OS X 10.0 boot screen: gray, with the Happy Mac in the middle (2x) */
     for (uint32_t y = 0; y < fb_h; y++) {
         volatile uint32_t *row = (volatile uint32_t *)(UINTN)(fb_base + y * fb_rowbytes);
