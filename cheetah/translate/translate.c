@@ -565,7 +565,8 @@ int main(int argc, char **argv) {
     { struct ptx_head h = { PTX_MAGIC, PTX_VERSION, nrec, outlen }; memcpy(out, &h, sizeof h); memcpy(out + outlen, ents, 8 * nrec); outlen += 8 * nrec; }
     char ptx[200], tmp[210];
     snprintf(ptx, sizeof ptx, PPCX_DIR "/%s.ptx", app); snprintf(tmp, sizeof tmp, "%s.%d", ptx, (int)getpid());
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644), good = 0;
+    unlink(tmp);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644), good = 0;
     if (fd >= 0) {
         uint32_t w = 0; long n;
         while (w < outlen && (n = write(fd, out + w, outlen - w > (1u << 20) ? (1u << 20) : outlen - w)) > 0) w += (uint32_t)n;
