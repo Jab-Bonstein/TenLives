@@ -7,7 +7,7 @@ and hundreds of MB of memory). All of it is our own or open source: nothing made
   files/    our finished programs for the new system, under the names build_release.py's OWN list has for them
   kernel/   the kernel in two parts, joined on the user's Mac (kernel_parts.py)
 usage: make_prebuilt.py        (in the project; make_kit.py calls it. Only what is older than its sources is made again)"""
-import glob, hashlib, lzma, os, shutil, subprocess, sys
+import glob, hashlib, os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release"); sys.dont_write_bytecode = True
 import build_release as br, kernel_parts
 P = "prebuilt"; ARCH = ["-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=11.0"]

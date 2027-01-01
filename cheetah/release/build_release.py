@@ -15,7 +15,7 @@ finished work is kept, and what was being made has a mark in build/cheetah/.unfi
 usage: build_release.py --image DISC.iso [--plan] [--only STAGE[,STAGE]]
 Progress for the app, build/release-progress.json: {"steps": [{"name", "state", "left" (seconds, or null while that is not known yet), "lane", "kept" (nothing
 to do), "label" ("8.3 MB/s"), "detail"}], "remaining" (seconds, or null), "message", "done"}. How the app makes even bars of it: evenbar.py, EvenBar.swift."""
-import argparse, contextlib, ctypes, errno, glob, hashlib, json, os, plistlib, re, shutil, signal, struct, subprocess, sys, threading, time, urllib.request
+import argparse, contextlib, ctypes, errno, glob, hashlib, json, os, plistlib, re, shutil, signal, subprocess, sys, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import evenbar
