@@ -18254,7 +18254,7 @@ index 0000000..082cc28
 +}
 diff --git a/iokit/Drivers/wifi/athn/athc.h b/iokit/Drivers/wifi/athn/athc.h
 new file mode 100644
-index 0000000..88a9b1c
+index 0000000..2ee1ca0
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/athc.h
 @@ -0,0 +1,989 @@
@@ -18875,7 +18875,7 @@ index 0000000..88a9b1c
 +#define ifq_set_oactive(q) ((q)->ifq_oactive = 1)
 +#define ifq_clr_oactive(q) ((q)->ifq_oactive = 0)
 +#define ifq_set_maxlen(q, n) ((q)->ifq_maxlen = (n))
-+#define ifq_restart(q) do { } while (0)
++#define ifq_restart(q) ((q)->ifq_oactive = 0)	/* athc_glue_poll() then starts the queue again. (Was empty until Jan 1, 2027: bwfm sent one packet, then nothing) */
 +#define IFQ_SET_MAXLEN(q, n) ((q)->ifq_maxlen = (n))
 +#define ifq_deq_begin(q) ((q)->ifq_list.ml_head)
 +#define ifq_deq_commit(q, m) (void)athc_ml_dequeue(&(q)->ifq_list)
@@ -47519,10 +47519,10 @@ index 0000000..2346f58
 +#define	PCI_PRODUCT_ZYDAS_ZD1205	0x2105		/* ZD1205 */
 diff --git a/iokit/Drivers/wifi/athn/bwfm.c b/iokit/Drivers/wifi/athn/bwfm.c
 new file mode 100644
-index 0000000..3ebe2a3
+index 0000000..343f270
 --- /dev/null
 +++ b/iokit/Drivers/wifi/athn/bwfm.c
-@@ -0,0 +1,3324 @@
+@@ -0,0 +1,3326 @@
 +/* $OpenBSD: bwfm.c,v 1.118 2026/10/20 11:59:15 stsp Exp $ */
 +/*
 + * Copyright (c) 2010-2016 Broadcom Corporation
@@ -49511,6 +49511,8 @@ index 0000000..3ebe2a3
 +bwfm_connect(struct bwfm_softc *sc)
 +{
 +	struct ieee80211com *ic = &sc->sc_ic;
++	/* Cheetah: the firmware gets what was chosen for this network (as from Linux), not everything we allow (WPA + WPA2, TKIP + CCMP) */
++	struct ieee80211_node *ni = ic->ic_bss;
 +	struct bwfm_ext_join_params *params;
 +	uint8_t buf[64];	/* XXX max WPA/RSN/WMM IE length */
 +	uint8_t *frm;
@@ -49530,27 +49532,27 @@ index 0000000..3ebe2a3
 +			frm = ieee80211_add_wpa(buf, ic, ic->ic_bss);
 +		bwfm_fwvar_var_set_data(sc, "wpaie", buf, frm - buf);
 +
-+		if (ic->ic_rsnprotos & IEEE80211_PROTO_WPA) {
-+			if (ic->ic_rsnakms & IEEE80211_AKM_PSK)
++		if (ni->ni_rsnprotos & IEEE80211_PROTO_WPA) {
++			if (ni->ni_rsnakms & IEEE80211_AKM_PSK)
 +				wpa |= BWFM_WPA_AUTH_WPA_PSK;
-+			if (ic->ic_rsnakms & IEEE80211_AKM_8021X)
++			if (ni->ni_rsnakms & IEEE80211_AKM_8021X)
 +				wpa |= BWFM_WPA_AUTH_WPA_UNSPECIFIED;
 +		}
-+		if (ic->ic_rsnprotos & IEEE80211_PROTO_RSN) {
-+			if (ic->ic_rsnakms & IEEE80211_AKM_PSK)
++		if (ni->ni_rsnprotos & IEEE80211_PROTO_RSN) {
++			if (ni->ni_rsnakms & IEEE80211_AKM_PSK)
 +				wpa |= BWFM_WPA_AUTH_WPA2_PSK;
-+			if (ic->ic_rsnakms & IEEE80211_AKM_SHA256_PSK)
++			if (ni->ni_rsnakms & IEEE80211_AKM_SHA256_PSK)
 +				wpa |= BWFM_WPA_AUTH_WPA2_PSK_SHA256;
-+			if (ic->ic_rsnakms & IEEE80211_AKM_8021X)
++			if (ni->ni_rsnakms & IEEE80211_AKM_8021X)
 +				wpa |= BWFM_WPA_AUTH_WPA2_UNSPECIFIED;
-+			if (ic->ic_rsnakms & IEEE80211_AKM_SHA256_8021X)
++			if (ni->ni_rsnakms & IEEE80211_AKM_SHA256_8021X)
 +				wpa |= BWFM_WPA_AUTH_WPA2_1X_SHA256;
 +		}
-+		if (ic->ic_rsnciphers & IEEE80211_WPA_CIPHER_TKIP ||
-+		    ic->ic_rsngroupcipher & IEEE80211_WPA_CIPHER_TKIP)
++		if (ni->ni_rsnciphers & IEEE80211_WPA_CIPHER_TKIP ||
++		    ni->ni_rsngroupcipher & IEEE80211_WPA_CIPHER_TKIP)
 +			wsec |= BWFM_WSEC_TKIP;
-+		if (ic->ic_rsnciphers & IEEE80211_WPA_CIPHER_CCMP ||
-+		    ic->ic_rsngroupcipher & IEEE80211_WPA_CIPHER_CCMP)
++		if (ni->ni_rsnciphers & IEEE80211_WPA_CIPHER_CCMP ||
++		    ni->ni_rsngroupcipher & IEEE80211_WPA_CIPHER_CCMP)
 +			wsec |= BWFM_WSEC_AES;
 +
 +		bwfm_fwvar_var_set_int(sc, "wpa_auth", wpa);

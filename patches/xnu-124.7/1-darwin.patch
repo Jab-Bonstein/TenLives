@@ -6956,10 +6956,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..0fe8bba
+index 0000000..3376ccd
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3174 @@
+@@ -0,0 +1,3302 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -7094,7 +7094,8 @@ index 0000000..0fe8bba
 +                     UInt32 hidModeReports; int modeRetries;	/* Wellspring that stayed in HID mode */
 +                     UInt8 *ring; IOPhysicalAddress ringPhys; UInt16 nring, qhead;	/* EHCI / xHCI: a queue of transfers */
 +                     IOPhysicalAddress xtrb[8];			/* xHCI: the queued transfers' TRBs */
-+                     bool btnSrc;				/* Wellspring 1-2: this endpoint carries the trackpad's button */ } hid[8];
++                     bool btnSrc;				/* Wellspring 1-2: this endpoint carries the trackpad's button */
++                     UInt8 ifc;					/* keyboards: the interface number (for the Caps Lock light) */ } hid[8];
 +    int nhid;
 +    bool rootPortSeen[32];
 +    volatile bool realMouse;
@@ -7115,6 +7116,7 @@ index 0000000..0fe8bba
 +    virtual void probeRootPorts() = 0;
 +    virtual bool longHID() { return !hidBootOnly(); }	/* interrupt transfers longer than 8 bytes: every backend (hidboot=1: off) */
 +    int modeSwitch(struct usbdev *d, int tp);
++    void geyserQuiet(struct usbdev *d);
 +    int modeReset(struct usbdev *d, int tp);
 +    AppleCheetahUSBMouse *tpMouseOf(struct usbdev *d);
 +
@@ -7131,6 +7133,7 @@ index 0000000..0fe8bba
 +    void deliverHID(hidpipe *h, const UInt8 *data, UInt32 got);
 +    bool hidActivity(hidpipe *h, const UInt8 *data, UInt32 got);
 +    void startPending();
++    void sendLEDs();
 +    void startPolling();
 +    static void pollThread(void *arg);
 +};
@@ -7180,7 +7183,8 @@ index 0000000..0fe8bba
 +    AppleCheetahUSBHost *hc; struct usbpipe in, out; UInt32 tag;
 +    UInt64 blocks; UInt32 blockSize; char vendor[9], product[17], rev[5];
 +
-+    bool setup(AppleCheetahUSBHost *h, struct usbdev *d, UInt8 epIn, UInt16 mpsIn, UInt8 epOut, UInt16 mpsOut);
++    bool setup(AppleCheetahUSBHost *h, struct usbdev *d, UInt8 ifnum, UInt8 epIn, UInt16 mpsIn, UInt8 epOut, UInt16 mpsOut);
++    UInt8 ifc; void startOver();
 +    int scsi(const UInt8 *cdb, UInt8 cdblen, void *data, UInt32 len, bool dataIn, UInt32 timeoutMs);
 +    int rw(bool write, UInt32 lba, UInt32 count, UInt8 *buf);
 +    /* disk read cache (Cheetah): aligned 64 KB windows. With the EFI loader's high RAM (boot-args hicache_*) it
@@ -7258,7 +7262,10 @@ index 0000000..0fe8bba
 +    virtual UInt32 maxKeyCodes() { return 0x80; }
 +    virtual bool doesKeyLock(unsigned key) { return key == NX_KEYTYPE_CAPS_LOCK; }
 +    virtual const unsigned char *defaultKeymapOfLength(UInt32 *length);
-+    virtual void setAlphaLockFeedback(bool) {}
++    /* the Caps Lock light. Called with the keyboard's own lock held, in the middle of a key event: only noted here, the thread that reads the
++     * keyboard sends it. Nothing is ever sent to a keyboard whose Caps Lock isn't used */
++    volatile bool ledOn, ledPending; UInt8 ledFails, ledWait;
++    virtual void setAlphaLockFeedback(bool on) { if (on != ledOn) { ledOn = on; ledPending = true; } }
 +    virtual void setLEDs(UInt8) {}
 +    virtual void setKeyboardEnable(bool) {}
 +    virtual void setCommandByte(UInt8, UInt8) {}
@@ -7394,7 +7401,7 @@ index 0000000..0fe8bba
 +public:
 +    UInt32 res;							/* dpi reported to IOHIPointing; lower = faster */
 +    virtual bool init(OSDictionary *d) { res = 400; tp = 0; nlast = 0; accx = accy = sacx = sacy = 0; finex = finey = 0; fine = false; nfWas = 0; btn = 0; settle = 0;
-+        ext = 0; needReinit = false; gHave = false; return IOHIPointing::init(d); }
++        ext = 0; needReinit = false; gHave = false; gShape = gNew = gIdle = pairFor = 0; gInitAt = 0; return IOHIPointing::init(d); }
 +    void report(const UInt8 *r, UInt32 len) {
 +        AbsoluteTime now; clock_get_uptime(&now);
 +        UInt32 b = r[0];
@@ -7422,10 +7429,17 @@ index 0000000..0fe8bba
 +        SInt32 lines = sacy / 16, cols = sacx / 16; sacx -= cols * 16; sacy -= lines * 16;
 +        if (lines || cols) { AbsoluteTime now; clock_get_uptime(&now); dispatchScrollWheelEvent((short)-lines, (short)-cols, 0, now); }
 +    }
++    /* pads with a button of their own (Geyser, Wellspring 1-2): a click is the second button only while two fingers lie next to each other on the
++     * pad, for three reports or more.  The thumb on its way to the button touches the pad's lower edge all the time and must not count. */
++    bool ownButton() { return tp == 1 || tp == TP_GEYSER; }
++    UInt32 pairFor;
++    void pair(bool two) { pairFor = two ? pairFor + 1 : 0; }
++    bool pairNow() { return pairFor >= 3; }
 +    /* Geyser 3/4 */
-+    SInt32 gBase[30]; bool gHave; volatile bool needReinit;
++    SInt32 gBase[30], gCur[30]; bool gHave; volatile bool needReinit;
++    UInt32 gShape, gNew, gIdle; UInt64 gInitAt; int gAcross; SInt32 gX, gY;	/* contacts on both axes; filtered place, 1/1600 mm */
 +    void geyser(const UInt8 *d, UInt32 n);
-+    int geyserFingers(const UInt8 *d, SInt32 *cx, SInt32 *cy);	/* -1: baseline packet */
++    bool geyserFingers(const UInt8 *d, SInt32 *px, int *fx, SInt32 *py, int *fy);
 +    bool touching(const UInt8 *d, UInt32 n);			/* a finger or the button (light-sleep wake) */
 +};
 +
@@ -7451,6 +7465,19 @@ index 0000000..0fe8bba
 +        SInt16 touch = (SInt16)(f[16] | f[17] << 8);		/* touch_major */
 +        if (touch <= 0) continue;
 +        x[nf] = (SInt16)(f[2] | f[3] << 8); y[nf] = (SInt16)(f[4] | f[5] << 8); nf++;
++    }
++    if (ownButton()) {	/* the thumb waiting at the button below the pad (within 9 mm of the edge, another finger 8 mm or more above it) is no finger */
++        int low = 0;
++        for (int i = 1; i < nf; i++) if (y[i] < y[low]) low = i;
++        for (int i = 0; nf > 1 && i < nf; i++)
++            if (y[low] < 900 && y[i] - y[low] > 800) { nf--; x[low] = x[nf]; y[low] = y[nf]; break; }
++        /* two fingers next to each other (of three, the two upper ones: the lowest presses the button) */
++        int p = 0, q = 1;
++        if (nf == 3) { low = y[1] < y[0] ? 1 : 0; if (y[2] < y[low]) low = 2; p = low == 0 ? 1 : 0; q = low == 2 ? 1 : 2; }
++        bool two = nf == 2 || nf == 3;
++        SInt32 ax = two ? x[p] - x[q] : 0, ay = two ? y[p] - y[q] : 0;
++        if (ax < 0) ax = -ax; if (ay < 0) ay = -ay;
++        pair(two && ax >= 800 && ax <= 7000 && (ay < 800 || (ay < 2200 && y[p] >= 900 && y[q] >= 900)));
 +    }
 +    /* diagnostics (Dec 20): the first 120 reports with fingers or a button change, decoded and raw */
 +    {
@@ -7478,7 +7505,7 @@ index 0000000..0fe8bba
 +void AppleCheetahUSBMouse::track(int nf, const SInt32 *x, const SInt32 *y, UInt32 b)
 +{
 +    UInt32 buttons = btn;
-+    if (b && !btn) buttons = nf >= 2 ? 2 : 1;		/* click with two fingers on the pad = secondary click */
++    if (b && !btn) buttons = (ownButton() ? pairNow() : nf >= 2) ? 2 : 1;	/* click with two fingers on the pad = secondary click */
 +    if (!b) buttons = 0;
 +    SInt32 dx = 0, dy = 0; bool scroll = false;
 +    if (nf && nf == nlast && !settle) {
@@ -7538,48 +7565,78 @@ index 0000000..0fe8bba
 +void AppleCheetahUSBMouse::extButton(UInt32 b)
 +{
 +    ext = b ? 1 : 0;
-+    UInt32 buttons = !ext ? 0 : btn ? btn : (nlast >= 2 ? 2 : 1);
++    UInt32 buttons = !ext ? 0 : btn ? btn : pairNow() ? 2 : 1;
 +    if (buttons != btn) { AbsoluteTime now; clock_get_uptime(&now); dispatchRelativePointerEvent(0, 0, buttons, now); btn = buttons; }
 +}
 +
-+/* Geyser 3/4 sensor report (appletouch): x sensors at 19,20, 22,23 ... (pairs, every third byte skipped), y sensors
-+ * at 1,2, 4,5 ...; byte 63 = status: bit 0 button, bit 2 new baseline (pad untouched), bit 4 the pad was reset.
-+ * Values are against the untouched baseline; one finger or two -> the shared track() at Wellspring's scale. */
-+int AppleCheetahUSBMouse::geyserFingers(const UInt8 *d, SInt32 *pcx, SInt32 *pcy)
++/* Geyser 3/4, every Intel Mac's trackpad before the multitouch ones (MacBook, MacBook Pro 2006-07, white MacBook to 2009): 20 sensors across and 10 down
++ * in 64 bytes, two values in every three bytes: - Y1 Y2 - Y3 Y4 ... from byte 1, - X1 X2 - X3 X4 ... from byte 19, so Y1 is byte 2 and X1 byte 20 (to
++ * Jan 1, 2027 read one byte too early: every other sensor was missing and the pointer hardly moved).  Byte 63: bit 0 the button, bit 2 these are the values of the
++ * untouched pad.  The values count up and wrap; a finger is what lies above the untouched pad's. */
++bool AppleCheetahUSBMouse::geyserFingers(const UInt8 *d, SInt32 *px, int *fx, SInt32 *py, int *fy)
 +{
-+    SInt32 cur[30], acc[30];
-+    for (int i = 0, j = 19; i < 20; i += 2, j += 3) { cur[i] = d[j]; cur[i + 1] = d[j + 1]; }
-+    for (int i = 0, j = 1; i < 10; i += 2, j += 3) { cur[20 + i] = d[j]; cur[20 + i + 1] = d[j + 1]; }
-+    UInt8 st = d[63];
-+    if (st & 0x10) needReinit = true;
-+    if (!gHave || (st & 0x04)) { for (int i = 0; i < 30; i++) gBase[i] = cur[i]; gHave = true; if (st & 0x04) return -1; }
-+    for (int i = 0; i < 30; i++) {
-+        SInt32 v = cur[i] - gBase[i];
-+        if (v > 127) v -= 256; if (v < -127) v += 256;		/* the counters wrap */
-+        acc[i] = v < 0 ? 0 : v;
-+    }
-+    SInt32 cx, cy; int fx = geyserAxis(acc, 20, &cx), fy = geyserAxis(acc + 20, 10, &cy);
-+    int nf = (cx < 0 || cy < 0) ? 0 : (fx > fy ? fx : fy);
-+    if (nf > 3) nf = 3;
-+    *pcx = cx; *pcy = cy;
-+    return nf;
++    SInt32 acc[30];
++    for (int i = 0; i < 20; i++) gCur[i] = d[20 + i / 2 * 3 + (i & 1)];
++    for (int i = 0; i < 10; i++) gCur[20 + i] = d[2 + i / 2 * 3 + (i & 1)];
++    if (!gHave || (d[63] & 0x04)) { bcopy(gCur, gBase, sizeof gBase); gHave = true; }
++    for (int i = 0; i < 30; i++) { SInt32 v = (SInt8)(gCur[i] - gBase[i]); acc[i] = v < 0 ? 0 : v; }
++    *fx = geyserPeaks(acc, 20, px); *fy = geyserPeaks(acc + 20, 10, py);
++    return *fx && *fy;
 +}
 +
 +void AppleCheetahUSBMouse::geyser(const UInt8 *d, UInt32 n)
 +{
-+    SInt32 cx, cy; int nf = geyserFingers(d, &cx, &cy);
-+    if (nf < 0) return;
-+    /* 64 units per sensor (about 5 mm): x8 is Wellspring's ~100 units/mm; Geyser y grows toward the user */
++    SInt32 px[3], py[3]; int fx, fy;
++    UInt32 b = d[63] & 1;
++    if (!geyserFingers(d, px, &fx, py, &fy)) {
++        /* nobody on the pad: after ten such reports these are the new untouched values (they drift), and the pad is asked for sensor mode
++         * again, which makes it quiet until it is touched (appletouch, atp) */
++        if (b) gIdle = 0;
++        else if (++gIdle >= 10) {
++            gIdle = 0; bcopy(gCur, gBase, sizeof gBase);
++            AbsoluteTime now; UInt64 ns; clock_get_uptime(&now); absolutetime_to_nanoseconds(now, &ns);
++            if (ns - gInitAt > 1000000000ULL) { gInitAt = ns; needReinit = true; }
++        }
++        gShape = gNew = 0; pair(false);
++        track(0, 0, 0, b);
++        return;
++    }
++    gIdle = 0;
++    /* The thumb waiting at the button covers the lowest sensors (the last ones): it is no finger.  It lies still, so in the sums below it only
++     * adds a constant. */
++    bool thumb = fy >= 2 && py[fy - 1] >= 7 * 64 + 16 && py[fy - 1] - py[0] >= 2 * 64 + 32;
++    int ux = thumb && fx > 1 ? fx - 1 : fx, uy = thumb ? fy - 1 : fy, nf = ux > uy ? ux : uy;
++    bool over = thumb && fx == 1;		/* finger and thumb in the same columns: one contact across, in the middle of the two */
++    UInt32 shape = (over ? 2 : fx) | fy << 4 | (UInt32)thumb << 8;
++    bool fresh = shape != gShape;
++    if (fresh && gShape && ++gNew < 2) { track(nlast, lx, ly, b); return; }	/* one odd report: everything stays where it is */
++    gShape = shape; gNew = 0;
++    pair(nf == 2 && uy == 1 && py[0] < 7 * 64 + 16);
++    /* the place: the mean of the fingers; x512 per sensor = Wellspring's 100 units per mm, and y upward; x16 for the filter */
++    SInt32 tx = 0, ty = 0;
++    for (int i = 0; i < fx; i++) tx += px[i];
++    if (over) tx *= 2;
++    for (int i = 0; i < uy; i++) ty -= py[i];
++    tx = tx * 128 / ux; ty = ty * 128 / uy;
++    if (!fresh && fx != gAcross) { gX = tx; for (int i = 0; i < nlast; i++) lx[i] = gX / 16; }	/* the finger comes to or leaves the thumb's columns */
++    gAcross = fx;
++    SInt32 ex = tx - gX, ey = ty - gY, ax = ex < 0 ? -ex : ex, ay = ey < 0 ? -ey : ey;
++    if (fresh || ax > 2 * 8192 || ay > 2 * 8192) { nlast = 0; gX = tx; gY = ty; }	/* two sensors within one report: another finger */
++    else {	/* slow movement is smoothed (the tremble of the sensors), fast movement goes through as it is */
++        SInt32 a = ax > ay ? ax : ay; a = a > 1024 ? 1024 : a < 128 ? 128 : a;
++        gX += ex * (a / 16) / 64; gY += ey * (a / 16) / 64;
++    }
 +    SInt32 x[3], y[3];
-+    for (int i = 0; i < nf; i++) { x[i] = cx * 8; y[i] = -cy * 8; }
-+    track(nf, x, y, d[63] & 1);
++    if (nf > 3) nf = 3;
++    for (int i = 0; i < nf; i++) { x[i] = gX / 16; y[i] = gY / 16; }
++    track(nf, x, y, b);
 +}
 +
 +bool AppleCheetahUSBMouse::touching(const UInt8 *d, UInt32 n)
 +{
 +    if (tp == TP_GEYSER) {
 +        if (n < 64) return (d[0] & 7) || d[1] || d[2];
-+        SInt32 cx, cy; return (d[63] & 1) || geyserFingers(d, &cx, &cy) > 0;
++        SInt32 px[3], py[3]; int fx, fy; return geyserFingers(d, px, &fx, py, &fy) || (d[63] & 1);
 +    }
 +    if (tp && tp <= 4 && n > 8) {
 +        const struct tptype *t = &tpTypes[tp];
@@ -7593,6 +7650,28 @@ index 0000000..0fe8bba
 +OSDefineMetaClassAndStructors(AppleCheetahUSBMouse, IOHIPointing)
 +
 +/* ================================================================== controller bring-up */
++/* How long a transfer may take.  The loops that wait for one look every 20 us and, once it takes longer than 20 ms, also sleep a clock tick every
++ * 64 looks; counting the looks alone made "2 seconds" about 17 and "10 seconds" about 90 (to Jan 1, 2027).  A device that did not answer held the
++ * controller that long, three times over, and the disk on it waited: the Mac stood still on the Happy Mac.  So the clock decides; the number of
++ * looks stays as a second limit, for when the clock stands still. */
++struct usbpatience {
++    UInt64 from; UInt32 ms, looks;
++    usbpatience(UInt32 m) : from(0), ms(m), looks(0) {}
++    static UInt64 now() { AbsoluteTime t; UInt64 ns; clock_get_uptime(&t); absolutetime_to_nanoseconds(t, &ns); return ns; }
++    bool over()						/* one look was in vain: wait a little; true = give up */
++    {
++        if (looks >= ms * 50) return true;
++        IODelay(20); looks++;
++        if (looks == 150) from = now();			/* (3 ms in: quick transfers never ask the clock) */
++        if (looks >= 1000 && (looks & 63) == 0) {
++            IOSleep(1);					/* not earlier: it lasts to the next 10 ms tick, and every 64 KB read took one */
++            if (now() - from >= (UInt64) ms * 1000000) return true;
++        }
++        else if (looks >= 150 && looks % 50 == 0) cheetah_give_way();	/* over 3 ms: the drive is busy */
++        return false;
++    }
++};
++
 +void *AppleCheetahUSBHost::allocDMA(UInt32 size, IOPhysicalAddress *phys)
 +{
 +    void *p = IOMallocContiguous(size, 4096, phys);
@@ -7739,7 +7818,7 @@ index 0000000..0fe8bba
 +    qh->alt = PTR_TERM;
 +    __asm__ volatile("" ::: "memory");
 +    qh->next = firstPhys;
-+    UInt32 waited = 0;
++    usbpatience wait(timeoutMs);
 +    for (;;) {
 +        /* done when the last TD retired, or any TD in the chain halted */
 +        bool active = false, halted = false, err = false;
@@ -7754,12 +7833,7 @@ index 0000000..0fe8bba
 +            return err ? -3 : -2;
 +        }
 +        if (!active) return 0;
-+        /* poll every 20 us. Don't yield early: IOSleep(0) on this kernel waits for the next 10 ms clock
-+         * tick, which added ~10 ms to every transfer over 1.6 ms (all 64 KB reads). Yield only after 20 ms. */
-+        if (waited >= timeoutMs * 50) break;
-+        IODelay(20); waited++;
-+        if (waited >= 1000 && (waited & 63) == 0) IOSleep(1);
-+        else if (waited >= 150 && waited % 50 == 0) cheetah_give_way();	/* over 3 ms: the drive is busy */
++        if (wait.over()) break;
 +    }
 +    /* timeout: deactivate the chain */
 +    for (struct ehci_qtd *t = first; ; t++) { t->token &= ~TOK_ACTIVE; if (t == last) break; }
@@ -8139,7 +8213,7 @@ index 0000000..0fe8bba
 +        }
 +        if (alt == 0 && cls == 8 && proto == 0x50 && epIn && epOut) {
 +            AppleCheetahUSBDisk *disk = new AppleCheetahUSBDisk;
-+            if (disk && disk->init(0) && disk->setup(this, d, epIn, mpsIn, epOut, mpsOut) && disk->attach(this)) {
++            if (disk && disk->init(0) && disk->setup(this, d, ifnum, epIn, mpsIn, epOut, mpsOut) && disk->attach(this)) {
 +                if (npending < 8) pending[npending++] = disk;	/* registerService matches inline: not under our lock */
 +            } else if (disk) disk->release();
 +        } else if (alt == 0 && cls == 3 && sub == 1 && proto == 1 && epInt) {
@@ -8156,7 +8230,9 @@ index 0000000..0fe8bba
 +            bool kfing = fep && epInt == fep && longHID();	/* finger reports share this endpoint */
 +            if (kfing) USBLOG("device %d: keyboard interface carries the trackpad's finger endpoint too\n", d->addr);
 +            (void)kfing;	/* its reports exactly fill a packet: a longer transfer never completes (power7-9: no keys) */
++            int before = nhid;
 +            addHID(d, epInt, mpsInt, ivInt, 1, L, L ? hidReportBytes(L) : 8);
++            if (nhid > before) hid[nhid - 1].ifc = ifnum;
 +        } else if (alt == 0 && cls == 3 && epInt && ((sub == 1 && proto == 2) || (proto != 1 && (hasEp1 || epInt == 1) && longHID() && tpTypeOf(d->vid, d->pid)))) {
 +            /* pointing devices. Apple multitouch trackpads (Wellspring, 2008-2015): after the mode switch the fingers come
 +             * from interrupt endpoint 1 (Linux bcm5974: tp_ep 0x81), the button / plain-mouse reports from the mouse
@@ -8223,6 +8299,15 @@ index 0000000..0fe8bba
 +    if (raw) IOFree(raw, 1024);
 +    if (L) IOFree(L, sizeof *L);
 +    return 0;
++}
++
++/* sensor mode once more, for a Geyser pad nobody touches: it stops sending the same values all the time and starts from new ones */
++void AppleCheetahUSBHost::geyserQuiet(struct usbdev *d)
++{
++    UInt8 m[8]; bzero(m, 8);
++    if (control(d, 0xa1, 1 /* GET_REPORT */, 0x300, 0, 8, m)) return;
++    m[0] = 0x04;
++    control(d, 0x21, 9 /* SET_REPORT */, 0x300, 0, 8, m);
 +}
 +
 +/* raw mode for Apple trackpads: tp = tpTypes index (Wellspring), -1 = Geyser 3/4. 0 = on */
@@ -8411,9 +8496,9 @@ index 0000000..0fe8bba
 +    if (m->tp == TP_GEYSER) {
 +        if (got >= 64) {
 +            m->geyser(data, got);
-+            if (m->needReinit) {			/* the pad reset itself: sensor mode again (appletouch does the same) */
++            if (m->needReinit) {
 +                m->needReinit = false;
-+                IOLockLock(lock); modeSwitch(h->p.dev, -1); IOLockUnlock(lock);
++                IOLockLock(lock); geyserQuiet(h->p.dev); IOLockUnlock(lock);
 +            }
 +            return;
 +        }
@@ -8505,6 +8590,30 @@ index 0000000..0fe8bba
 +    }
 +}
 +
++/* Caps Lock lights: HID SET_REPORT (output), in the form the keyboard described, or the boot protocol's one byte. A keyboard that refuses twice
++ * isn't asked again. While a disk on this bus has the controller, the next round tries again: keys never wait for a light */
++void AppleCheetahUSBHost::sendLEDs()
++{
++    for (int i = 0; i < nhid; i++) {
++        hidpipe *h = &hid[i];
++        if (h->kind != 1 || !h->client) continue;
++        AppleCheetahUSBKeyboard *kb = (AppleCheetahUSBKeyboard *)h->client;
++        if (!kb->ledPending) continue;
++        if (kb->ledFails >= 2 || (kb->L && !kb->L->ledBytes)) { kb->ledPending = false; continue; }
++        if (!IOTryLock(lock)) { if (++kb->ledWait < 60) continue; IOLockLock(lock); }	/* ~0.5 s at most */
++        kb->ledWait = 0; kb->ledPending = false;
++        UInt8 b[10]; bzero(b, sizeof b);
++        UInt8 rid = 0, n = 1, bit = 1;
++        if (kb->L) { rid = kb->L->ledRid; n = kb->L->ledBytes; bit = (UInt8)kb->L->ledBit; }
++        UInt8 *p = b; if (rid) { b[0] = rid; p++; }
++        if (kb->ledOn) p[bit >> 3] |= 1 << (bit & 7);
++        int r = control(h->p.dev, 0x21, 9 /* SET_REPORT */, 0x0200 | rid, h->ifc, n + (rid ? 1 : 0), b);
++        if (r) USBLOG("device %d: Caps Lock light refused (%d)\n", h->p.dev->addr, r);
++        kb->ledFails = r ? kb->ledFails + 1 : 0;
++        IOLockUnlock(lock);
++    }
++}
++
 +void AppleCheetahUSBHost::pollThread(void *arg)
 +{
 +    AppleCheetahUSBHost *me = (AppleCheetahUSBHost *)arg;
@@ -8513,6 +8622,7 @@ index 0000000..0fe8bba
 +        for (int i = 0; i < me->nhid; i++)		/* mouse keys move every tick while held */
 +            if (me->hid[i].kind == 1 && me->hid[i].client) ((AppleCheetahUSBKeyboard *)me->hid[i].client)->tick();
 +        me->pollHID();
++        me->sendLEDs();
 +        if (me == gInjectHost) powerThreadStart();	/* hot keys, battery, lid, sleep: their own thread (powerThread) */
 +        if (++tick % 400 == 0) {				/* hot-plug, ~4 s: root ports, then hubs (it holds the controller) */
 +            me->probeRootPorts();
@@ -8527,9 +8637,9 @@ index 0000000..0fe8bba
 +}
 +
 +/* ================================================================== mass storage */
-+bool AppleCheetahUSBDisk::setup(AppleCheetahUSBHost *h, struct usbdev *d, UInt8 epIn, UInt16 mpsIn, UInt8 epOut, UInt16 mpsOut)
++bool AppleCheetahUSBDisk::setup(AppleCheetahUSBHost *h, struct usbdev *d, UInt8 ifnum, UInt8 epIn, UInt16 mpsIn, UInt8 epOut, UInt16 mpsOut)
 +{
-+    hc = h; tag = 1;
++    hc = h; tag = 1; ifc = ifnum;
 +    in.dev = d; in.ep = epIn; in.in = 1; in.mps = mpsIn;
 +    out.dev = d; out.ep = epOut; out.in = 0; out.mps = mpsOut;
 +    if (!h->openPipe(&in) || !h->openPipe(&out)) return false;
@@ -8556,6 +8666,15 @@ index 0000000..0fe8bba
 +    if (blockSize != 512) USBLOG("disk: %d-byte blocks\n", (int)blockSize);
 +    USBLOG("disk: %s %s, %d MB\n", vendor, product, (int)(blocks * blockSize >> 20));
 +    return true;
++}
++
++/* the disk stopped in the middle of a command (or its answer makes no sense): it still waits for the rest of it, and would take the next command for that.
++ * Bulk-only mass storage reset, then both pipes from the start (USB Mass Storage Class, Bulk-Only Transport, 5.3.4) */
++void AppleCheetahUSBDisk::startOver()
++{
++    hc->control(in.dev, 0x21, 0xff, 0, ifc, 0, 0);
++    hc->clearHalt(&in);
++    hc->clearHalt(&out);
 +}
 +
 +/* one bulk-only transport command; the data phase uses hc->dma */
@@ -8603,10 +8722,11 @@ index 0000000..0fe8bba
 +        }
 +    }
 +    for (int tries = 0; tries < 3; tries++) {
-+        int r = scsi(cdb, 10, buf, count * blockSize, !write, 10000);
++        int r = scsi(cdb, 10, buf, count * blockSize, !write, write ? 30000 : 15000);	/* slow sticks: seconds for a write */
 +        if (r == 0) { cheetah_disk_moves++; return 0; }
 +        cheetah_disk_errors++;
 +        USBLOG("disk: %s lba %d n %d: error %d\n", write ? "WRITE" : "READ", (int)lba, (int)count, r);
++        if (r != -4) startOver();			/* (-4: it answered, with "failed") */
 +        UInt8 s[10]; bzero(s, 10); s[0] = 0x03; s[4] = 18; UInt8 sense[18];
 +        scsi(s, 6, sense, 18, true, 2000);
 +    }
@@ -8629,8 +8749,17 @@ index 0000000..0fe8bba
 +struct bigram_table { char magic[4]; UInt32 n, totalMB, pad; struct { UInt64 base, len; } r[40]; };
 +
 +extern "C" int cheetah_root_internal(void);	/* started from an internal disk: the high RAM is AppleCheetahDiskCache's */
++/* The high RAM is one disk's only, the one the Mac started from.  (To Jan 1, 2027 every USB disk took all of it, each with its own list of what lies
++ * where: with two of them, one read what the other had put there.)  Until the start disk is known nobody keeps anything. */
++static AppleCheetahUSBDisk *gStartDisk; static volatile bool gStartKnown;
++extern "C" void cheetah_start_disk(IOService *media)		/* IOFindBSDRoot found it */
++{
++    for (IOService *s = media; s && !gStartDisk; s = s->getProvider()) gStartDisk = OSDynamicCast(AppleCheetahUSBDisk, s);
++    gStartKnown = true;
++}
 +void AppleCheetahUSBDisk::cacheSetup()	/* first read: allocate outside hc->lock (allocating may page), install under it */
 +{
++    if (!gStartKnown) return;
 +    unsigned int base = 0, size = 0;
 +    UInt32 n = 0, hb = 0; UInt8 *low = 0;
 +    UInt64 b[RA_NR], l[RA_NR]; int cnt = 0;
@@ -8639,7 +8768,7 @@ index 0000000..0fe8bba
 +    const struct bigram_table *t = (const struct bigram_table *)0x20500;
 +    if (t->magic[0] == 'B' && t->magic[1] == 'R' && t->magic[2] == 'A' && t->magic[3] == 'M')
 +        for (UInt32 i = 0; i < t->n && i < 40 && cnt < RA_NR; i++) if (t->r[i].len >= (64u << 20)) { b[cnt] = t->r[i].base; l[cnt] = t->r[i].len; cnt++; }
-+    if (cheetah_root_internal()) cnt = 0;
++    if (cheetah_root_internal() || this != gStartDisk) cnt = 0;	/* 4 MB of the kernel's memory instead */
 +    UInt64 total = 0;
 +    for (int i = 0; i < cnt; i++) total += l[i];
 +    raWin = RA_WIN;
@@ -8676,7 +8805,7 @@ index 0000000..0fe8bba
 +    }
 +    IOLockUnlock(hc->lock);
 +    if (w) { IOFree(w, n * 4); IOFree(nx, n * 4); IOFree(hd, nHash * 4); if (low) IOFree(low, n * raWin); }
-+    else USBLOG("disk cache: %u MB %s (%d range%s, %u KB windows)\n", (unsigned)(((UInt64)n * raWin) >> 20),
++    else USBLOG("disk cache for %s: %u MB %s (%d range%s, %u KB windows)\n", this == gStartDisk ? "the start disk" : product, (unsigned)(((UInt64)n * raWin) >> 20),
 +                hb ? "in high RAM" : "in kernel memory", nr, nr == 1 ? "" : "s", (unsigned)(raWin >> 10));
 +}
 +
@@ -8772,6 +8901,10 @@ index 0000000..0fe8bba
 +void AppleCheetahUSBKeyboard::key(UInt8 code, bool down)
 +{
 +    if (code == 0xff) return;	/* no ADB equivalent */
++    if (code == 0x39) {		/* Caps Lock springs back up on these keyboards; the system wants a key that stays down until the second press (doesKeyLock) */
++        if (!down) return;
++        down = !alphaLock();
++    }
 +    AbsoluteTime now; clock_get_uptime(&now);
 +    dispatchKeyboardEvent(code, down, now);
 +}
@@ -9090,13 +9223,11 @@ index 0000000..0fe8bba
 +/* wait for the TD on r to finish: 0 ok, -1 timeout, -2 stall, -3 other error */
 +int AppleCheetahXHCI::waitRing(struct xring *r, UInt32 timeoutMs)
 +{
-+    for (UInt32 w = 0; !r->done; w++) {
++    usbpatience wait(timeoutMs);
++    while (!r->done) {
 +        processEvents();
 +        if (r->done) break;
-+        if (w >= timeoutMs * 50) return -1;
-+        IODelay(20);
-+        if (w >= 1000 && (w & 63) == 0) IOSleep(1);
-+        else if (w >= 150 && w % 50 == 0) cheetah_give_way();	/* over 3 ms: the drive is busy */
++        if (wait.over()) return -1;
 +    }
 +    if (r->cc == CC_SUCCESS || r->cc == CC_SHORT) return 0;
 +    return r->cc == CC_STALL ? -2 : -3;
@@ -9617,7 +9748,8 @@ index 0000000..0fe8bba
 +    tds[n - 1].link = 1;
 +    __asm__ volatile("" ::: "memory");
 +    xferQH->element = tdsPhys;
-+    for (UInt32 w = 0; ; w++) {
++    usbpatience wait(timeoutMs);
++    for (;;) {
 +        bool active = false;
 +        for (UInt32 i = 0; i < n; i++) {
 +            UInt32 st = tds[i].status;
@@ -9628,10 +9760,7 @@ index 0000000..0fe8bba
 +            if (got < want && (tds[i].token & 0xff) == PID_U_IN) { xferQH->element = 1; return 0; }	/* short packet ends the transfer */
 +        }
 +        if (!active) { xferQH->element = 1; return 0; }
-+        if (w >= timeoutMs * 50) break;
-+        IODelay(20);
-+        if (w >= 1000 && (w & 63) == 0) IOSleep(1);
-+        else if (w >= 150 && w % 50 == 0) cheetah_give_way();	/* over 3 ms: the drive is busy */
++        if (wait.over()) break;
 +    }
 +    for (UInt32 i = 0; i < n; i++) tds[i].status &= ~U_ACTIVE;
 +    xferQH->element = 1;
@@ -9917,12 +10046,11 @@ index 0000000..0fe8bba
 +    w(listReg, edPhys); ed->next = 0;
 +    w(0x08, bulkList ? 4 : 2);						/* BLF / CLF */
 +    int rc = -1;
-+    for (UInt32 wt = 0; wt <= timeoutMs * 50; wt++) {
++    usbpatience wait(timeoutMs);
++    do {
 +        if (ed->head & 1) { rc = -3; break; }				/* halted */
 +        if ((ed->head & ~0xfu) == tail) { rc = 0; break; }
-+        IODelay(20);
-+        if (wt >= 1000 && (wt & 63) == 0) IOSleep(1);
-+    }
++    } while (!wait.over());
 +    if (rc == -3) for (UInt32 i = 0; i < n; i++) if ((tds[i].ctrl >> 28) == 4) { rc = -2; break; }	/* STALL */
 +    ed->ctrl |= 1u << 14;
 +    IODelay(1000);							/* let the controller leave the ED */
@@ -10136,10 +10264,10 @@ index 0000000..0fe8bba
 +}
 diff --git a/iokit/Drivers/usb/CheetahInput.inc b/iokit/Drivers/usb/CheetahInput.inc
 new file mode 100644
-index 0000000..0722fce
+index 0000000..76fc182
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahInput.inc
-@@ -0,0 +1,603 @@
+@@ -0,0 +1,633 @@
 +/* CheetahInput.inc -- included by AppleCheetahUSB.cpp (Dec 19).
 + *
 + *  1. A small HID report-descriptor parser: finds the modifier byte, key array and Apple's Fn bit in a keyboard's
@@ -10163,12 +10291,14 @@ index 0000000..0722fce
 +    int n;
 +    bool hasIds;
 +    UInt16 bits[16];			/* input report size per report id (bits) */
++    UInt8 ledRid, ledBytes; UInt16 ledBit;	/* the Caps Lock light: its output report (ledBytes 0: none) and bit */
 +};
 +
 +static void hidParse(const UInt8 *d, UInt32 len, struct hidlayout *L)
 +{
 +    bzero(L, sizeof *L);
-+    UInt16 page = 0, nus = 0, usages[8]; UInt32 rsize = 0, rcount = 0, umin = 0, umax = 0; UInt8 rid = 0; SInt32 lmin = 0;
++    UInt16 page = 0, nus = 0, usages[8]; UInt32 rsize = 0, rcount = 0, umin = 0, umax = 0; UInt8 rid = 0; SInt32 lmin = 0; UInt16 obits[16]; bool led = false;
++    bzero(obits, sizeof obits);
 +    for (UInt32 i = 0; i < len; ) {
 +        UInt8 b = d[i];
 +        if (b == 0xfe) { if (i + 1 >= len) break; i += 3 + d[i + 1]; continue; }	/* long item */
@@ -10196,9 +10326,18 @@ index 0000000..0722fce
 +            }
 +            if (rid < 16) L->bits[rid] += (UInt16)(rsize * rcount);
 +            nus = 0; umin = umax = 0; break;
-+        case 0x90: case 0xb0: case 0xa0: case 0xc0: nus = 0; umin = umax = 0; break;	/* Output Feature Collection End */
++        case 0x90:							/* Output: LED page, usage 2 = Caps Lock */
++            if (rid < 16) {
++                if (page == 8 && (v & 3) == 2 && !led)
++                    for (UInt32 k = 0; k < rcount && k < 32; k++)
++                        if ((nus ? (k < nus ? usages[k] : 0) : umin + k) == 2) { led = true; L->ledRid = rid; L->ledBit = (UInt16)(obits[rid] + k * rsize); }
++                obits[rid] += (UInt16)(rsize * rcount);
++            }
++            nus = 0; umin = umax = 0; break;
++        case 0xb0: case 0xa0: case 0xc0: nus = 0; umin = umax = 0; break;	/* Feature Collection End */
 +        }
 +    }
++    if (led && obits[L->ledRid] <= 64) L->ledBytes = (UInt8)((obits[L->ledRid] + 7) / 8);
 +}
 +
 +static UInt32 hidBits(const UInt8 *r, UInt32 n, UInt32 bit, UInt32 size)
@@ -10729,26 +10868,45 @@ index 0000000..0722fce
 +    return vid == 0x05ac && ((pid >= 0x0217 && pid <= 0x021c) || (pid >= 0x0229 && pid <= 0x022b));
 +}
 +
-+/* one axis of Geyser sensors -> fingers (rising groups above the threshold) and the centre of mass, in 1/64 sensor */
-+static int geyserAxis(const SInt32 *v, int n, SInt32 *centre)
++/* One axis of Geyser sensors -> the contacts on it (at most 3), the centre of each in 1/64 sensor, in rising order.  A sensor is about 5 mm wide and a
++ * finger covers two to four; fingers next to each other show as peaks with a dip of at least GEY_DIP between them (the noise is one or two).
++ * What a sensor has above GEY_MIN - 1 is its weight, so one that just comes into reach starts at nothing and does not make the pointer hop. */
++#define GEY_MIN 5
++#define GEY_DIP 8
++#define GEY_SUM 10	/* less pressure than this in all is no finger */
++static int geyserPeaks(const SInt32 *v, int n, SInt32 *at)
 +{
-+    int fingers = 0; bool rising = false; SInt32 sum = 0, wsum = 0;
-+    for (int i = 0; i < n; i++) {
-+        if (v[i] < 5) { rising = false; continue; }
-+        if (i == 0 || (!rising && v[i - 1] < v[i])) { fingers++; rising = true; }
-+        else if (i > 0 && v[i - 1] - v[i] > 5) rising = false;
-+        sum += v[i]; wsum += v[i] * i;
++    int found = 0;
++    for (int i = 0; i < n && found < 3; ) {
++        if (v[i] < GEY_MIN) { i++; continue; }
++        int end = i; while (end < n && v[end] >= GEY_MIN) end++;	/* a group of pressed sensors: i ..< end */
++        bool shared = false;						/* its first sensor is the dip to the peak before: half of it each */
++        while (i < end && found < 3) {
++            SInt32 top = v[i], low = v[i]; int dip = i, last = end - 1; bool more = false;
++            for (int k = i + 1; k < end; k++) {
++                if (top - low >= GEY_DIP && v[k] - low >= GEY_DIP) { last = dip; more = true; break; }
++                if (v[k] > top) { top = low = v[k]; dip = k; }
++                else if (v[k] < low) { low = v[k]; dip = k; }
++            }
++            SInt32 sum = 0, wsum = 0;
++            for (int k = i; k <= last; k++) {
++                SInt32 w = 2 * (v[k] - (GEY_MIN - 1));
++                if ((k == i && shared) || (k == last && more)) w /= 2;
++                sum += w; wsum += w * k;
++            }
++            if (sum >= 2 * GEY_SUM) at[found++] = wsum * 64 / sum;
++            shared = more; i = more ? last : end;
++        }
++        i = end;
 +    }
-+    if (!sum) { *centre = -1; return 0; }
-+    *centre = wsum * 64 / sum;
-+    return fingers ? fingers : 1;
++    return found;
 +}
 diff --git a/iokit/Drivers/usb/CheetahSPI.inc b/iokit/Drivers/usb/CheetahSPI.inc
 new file mode 100644
-index 0000000..0b51412
+index 0000000..d49b8b6
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahSPI.inc
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,290 @@
 +/* CheetahSPI.inc -- included at the end of AppleCheetahUSB.cpp (Dec 19).
 + *
 + * The internal keyboard and trackpad of the 2016-2017 MacBook (9,1 10,1) and MacBook Pro (13,x 14,x) are not USB:
@@ -11029,6 +11187,11 @@ index 0000000..0b51412
 +            gSpiKbdLevel = -1;
 +            UInt8 bl[6] = { 0xb0, 0x01, (UInt8)lvl, 0, (UInt8)(lvl ? 0xf4 : 0x01), (UInt8)(lvl ? 0x01 : 0x00) };
 +            if (!me->writeCmd(0x01, 0xb051, bl, 6, 0, 0)) USBLOG("SPI: keyboard light command not acknowledged\n");
++        }
++        if (me->kb && me->kb->ledPending) {			/* Caps Lock light: 1, then 2 (on) / 0 (off) */
++            me->kb->ledPending = false;
++            UInt8 cl[2] = { 0x01, (UInt8)(me->kb->ledOn ? 2 : 0) };
++            if (!me->writeCmd(0x01, 0x0151, cl, 2, 0, 0)) USBLOG("SPI: Caps Lock light command not acknowledged\n");
 +        }
 +        if (me->kb) me->kb->tick();				/* top-row auto-repeat */
 +        IOSleep(any ? 2 : (me->gpeBit >= 0 ? 4 : 10));
@@ -28986,7 +29149,7 @@ index f7f4e6e..ac585e6 100644
  #endif /* i386 */
  ")";
 diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
-index b161dbf..2a89d66 100644
+index b161dbf..00fe174 100644
 --- a/iokit/bsddev/IOKitBSDInit.cpp
 +++ b/iokit/bsddev/IOKitBSDInit.cpp
 @@ -28,6 +28,7 @@
@@ -28997,7 +29160,7 @@ index b161dbf..2a89d66 100644
  
  #include <sys/disklabel.h>
  
-@@ -274,6 +275,135 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
+@@ -274,6 +275,136 @@ OSDictionary * IOOFPathMatching( const char * path, char * buf, int maxLen )
  
  }
  
@@ -29037,6 +29200,7 @@ index b161dbf..2a89d66 100644
 +    buf->release();
 +    return( ok );
 +}
++extern "C" void cheetah_start_disk( IOService * media );
 +/* the partition with the loader's mark; 0 when it has not turned up after "secs" seconds */
 +static IOService * cheetah_find_root( int secs )
 +{
@@ -29133,7 +29297,7 @@ index b161dbf..2a89d66 100644
  kern_return_t IOFindBSDRoot( char * rootName,
  				dev_t * root, u_int32_t * oflags )
  {
-@@ -296,8 +426,12 @@ kern_return_t IOFindBSDRoot( char * rootName,
+@@ -296,8 +427,12 @@ kern_return_t IOFindBSDRoot( char * rootName,
  
      static int		mountAttempts = 0;
  
@@ -29147,7 +29311,7 @@ index b161dbf..2a89d66 100644
  
      str = (char *) IOMalloc( kMaxPathBuf + kMaxBootVar );
      if( !str)
-@@ -380,7 +514,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
+@@ -380,7 +515,18 @@ kern_return_t IOFindBSDRoot( char * rootName,
  
      IOService::waitForService(IOService::serviceMatching("IOMediaBSDClient"));
  
@@ -29167,6 +29331,14 @@ index b161dbf..2a89d66 100644
          t.tv_sec = ROOTDEVICETIMEOUT;
          t.tv_nsec = 0;
  	matching->retain();
+@@ -412,6 +558,7 @@ kern_return_t IOFindBSDRoot( char * rootName,
+ 	len = kMaxPathBuf;
+ 	service->getPath( str, &len, gIOServicePlane );
+ 	IOLog( "Got boot device = %s\n", str );
++	cheetah_start_disk( service );		/* its cache may take the high RAM (AppleCheetahUSB.cpp) */
+ 
+ 	iostr = (OSString *) service->getProperty( kIOBSDNameKey );
+ 	if( iostr)
 diff --git a/iokit/conf/Makefile.template b/iokit/conf/Makefile.template
 index 1debf49..406c7a1 100644
 --- a/iokit/conf/Makefile.template
