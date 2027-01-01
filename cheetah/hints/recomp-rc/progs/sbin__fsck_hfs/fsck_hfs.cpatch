@@ -3,3 +3,7 @@
 # So the quick check calls it clean; the kernel still refuses to mount it, and its own system puts it right. Disk Utility's Repair and the start disk's own check (never -q) are as before.
 # CheckForClean, HFS+: r0 = attributes, r28 = "unmounted cleanly", r26 = mark it clean; the caller's r30 (saved at 104) has the kind of check at 736, 0 = quick
 0xb580 if (((&C)->r[0] & 0x2000) && !(&C)->r[26] && !L32(L32((&C)->r[1] + 104) + 736)) (&C)->r[28] = 1u;
+# Folders and files made by a newer Mac OS have flags set that were "reserved" in 2001 (0x04 attributes, 0x08 access list, 0x10 folder count, 0x20/0x40 links, 0x80 date added, ...): harmless.
+# The start disk TenLives makes on a modern Mac has them on every folder: after a power cut 7,900 lines "Reserved fields in the catalog record have incorrect data" and a repair of each (Dec 31).
+0x88a4 (&C)->r[0] &= ~0x3fcu;
+0x8a34 (&C)->r[0] &= ~0x3fcu;
