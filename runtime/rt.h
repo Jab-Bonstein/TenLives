@@ -200,6 +200,7 @@ void rt_log(const char *fmt, ...);
 void rt_cpu_name_patch(uint32_t obj, int count);	/* loginwindow.cpatch */
 void rt_about_memory(uint32_t mb_at); void rt_about_memory_format(uint32_t mb_at); void rt_about_version(void); void rt_about_frame(void); void rt_front_finder(uint32_t obj);	/* rt_about.inc */
 void rt_profile_text(int what, uint32_t str255); void rt_profile_cut(void); void rt_profile_limit(void); void rt_profile_window(void); void rt_profile_memory(void); void rt_profile_layout(void); void rt_profile_grow(uint32_t used); void rt_app_msg(uint32_t obj, const char *name);	/* Apple System Profiler.cpatch */
+void rt_home_folder(uint32_t pw);	/* loginwindow.cpatch: a missing home folder is made before the login (rt_home.inc) */
 void rt_clock_wifi_prefix(int slot);	/* loginwindow.cpatch: Wi-Fi status before the menu-bar clock */
 void rt_dump_words(uint32_t at, int n);
 void rt_airport_change(int step, uint32_t status, uint32_t at);	/* configd.cpatch */

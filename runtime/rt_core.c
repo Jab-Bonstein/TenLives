@@ -217,6 +217,7 @@ static void cpu_brand(char *out, int max, int part, int speed) {	/* part: with t
 #include "rt_about.inc"
 #include "rt_setup.inc"
 #include "rt_install.inc"
+#include "rt_home.inc"
 void rt_cpu_name_patch(uint32_t obj, int count) {
     if (!cpu_name[0]) cpu_brand(cpu_name, sizeof cpu_name, 0, 0);
     uint32_t g = (uint32_t)(uintptr_t)cpu_name, len = (uint32_t)strlen(cpu_name);
