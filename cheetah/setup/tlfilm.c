@@ -32,7 +32,29 @@ static void *ar(void *p, size_t o, size_t n) { void *q = am(n); if (q && p) memc
 int atoi(const char *s);
 
 struct film { int fd, w, h, fps, first, count; uint32_t *off; unsigned char *mem; size_t size, got; };
-static long long now(void) { struct timeval t; gettimeofday(&t, 0); return t.tv_sec * 1000000LL + t.tv_usec; }
+static long long wall(void) { struct timeval t; gettimeofday(&t, 0); return t.tv_sec * 1000000LL + t.tv_usec; }
+/* The film's own clock: the processor's counter.  The Mac's clock is set from the network while the film plays on the first start, and
+ * the film would jump with it: forward = over at once (a white page until the music ends), back = the picture stands still. */
+static double ticks;			/* of the counter in a microsecond; 0: not known */
+static long long now(void)
+{
+	static long long last; static unsigned long long first;
+	if (ticks <= 0) return wall();
+	unsigned long long c = __builtin_ia32_rdtsc(); if (!first) first = c;
+	long long t = (long long)((double)(c - first) / ticks); if (c < first || t < last) t = last;
+	return last = t;
+}
+static void clock_start(void)		/* measured three times, 40 ms each: the clock may be set during one of them, the middle value is right */
+{
+	double v[3];
+	for (int i = 0; i < 3; i++) {
+		long long a = wall(), b; unsigned long long c = __builtin_ia32_rdtsc();
+		struct timeval t = { 0, 40000 }; select(0, 0, 0, 0, &t);
+		b = wall() - a; c = __builtin_ia32_rdtsc() - c; v[i] = b > 0 ? (double)c / b : 0;
+	}
+	double lo = v[0] < v[1] ? v[0] : v[1], hi = v[0] < v[1] ? v[1] : v[0]; lo = v[2] < lo ? lo : v[2] > hi ? hi : v[2];
+	if (lo > 300 && lo < 8000) ticks = lo;		/* 0.3 to 8 GHz */
+}
 static int more(struct film *f, size_t want)		/* reads ahead: at least up to want */
 {
 	while (f->got < want) {
@@ -104,6 +126,7 @@ int main(int argc, char **argv)
 	int X = (sw - A.w) / 2, Y = (sh - A.h) / 2;
 	if (decode(&A, l, 0, A.w, 255)) return 5;
 	if (ui(9, X, Y, A.w, A.h, 0, A.w * A.h * 4) < 0) { int e = errno; return 32 + e; }
+	clock_start();
 	more(&A, A.size < 6u << 20 ? A.size : 6u << 20);
 	for (int k = 0; ; k++) {			/* until the music starts (the picture is sent again: the kernel takes a silent film away) */
 		int r = asked(1000000);
