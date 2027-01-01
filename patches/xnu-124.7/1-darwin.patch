@@ -6956,10 +6956,10 @@ index 680e40b..355aa75 100644
  }
 diff --git a/iokit/Drivers/usb/AppleCheetahUSB.cpp b/iokit/Drivers/usb/AppleCheetahUSB.cpp
 new file mode 100644
-index 0000000..c184e62
+index 0000000..860b16e
 --- /dev/null
 +++ b/iokit/Drivers/usb/AppleCheetahUSB.cpp
-@@ -0,0 +1,3332 @@
+@@ -0,0 +1,3341 @@
 +/*
 + * AppleCheetahUSB -- a compact, polled USB 2.0 (EHCI) stack for Cheetah x86 (Mac OS X 10.0.3 on
 + * Intel), written for EFI Macs whose USB ports are EHCI-only (2011 Mac mini: Intel 6-series PCH,
@@ -10184,7 +10184,7 @@ index 0000000..c184e62
 +    UInt32 want = h->len > 8 ? h->len : (h->p.mps > 8 ? 8 : h->p.mps);
 +    td->ctrl = (1 << 18) | (2 << 19) | (7u << 21) | (0xfu << 28);
 +    td->cbp = h->bufPhys; td->be = h->bufPhys + want - 1;
-+    td->next = h->tdPhys + 32;					/* the second half of the 64 bytes is the tail */
++    td->next = h->tdPhys + 32; h->ntd = 0;			/* the second half of the 64 bytes is the tail */
 +    ed->tail = h->tdPhys + 32; ed->head = h->tdPhys;
 +    ed->ctrl &= ~(1u << 14);
 +    /* every one of the 32 interrupt slots: this ED, then whatever was there */
@@ -10194,18 +10194,27 @@ index 0000000..c184e62
 +    return true;
 +}
 +
++/* A finished TD goes on the controller's done queue, which overwrites its link.  The link has to be written again each time: to 1.1 it was not, so from the
++ * second report on the endpoint went on with somebody else's TD.  A finger sends enough reports to get over that, a button or a key does not ("needs
++ * several presses to register once", issue 16).  Now the two TDs take turns: the empty one at the end is filled and the finished one becomes the new end,
++ * so the head is only written while the endpoint stands still. */
 +void AppleCheetahOHCI::pollHID()
 +{
 +    for (int i = 0; i < nhid; i++) {
 +        hidpipe *h = &hid[i];
-+        struct ohci_ed *ed = (struct ohci_ed *)h->p.hw; struct ohci_td *td = (struct ohci_td *)h->td;
-+        if ((ed->head & ~0xfu) != (h->tdPhys + 32) && !(ed->head & 1)) continue;	/* still pending */
++        struct ohci_ed *ed = (struct ohci_ed *)h->p.hw; struct ohci_td *tds2 = (struct ohci_td *)h->td;
++        UInt32 cur = h->ntd & 1;					/* the TD with the controller; the other one is the end */
++        struct ohci_td *td = &tds2[cur], *nx = &tds2[cur ^ 1];
++        UInt32 tdP = h->tdPhys + 32 * cur, nxP = h->tdPhys + 32 * (cur ^ 1), head = ed->head;
++        if ((head & ~0xfu) != nxP && !(head & 1)) continue;		/* still pending */
 +        UInt32 want = h->len > 8 ? h->len : (h->p.mps > 8 ? 8 : h->p.mps), cc = td->ctrl >> 28;
 +        if (cc == 0 || cc == 9) deliverHID(h, h->buf, td->cbp ? td->cbp - h->bufPhys : want);
-+        td->ctrl = (1 << 18) | (2 << 19) | (7u << 21) | (0xfu << 28);
-+        td->cbp = h->bufPhys; td->be = h->bufPhys + want - 1;
++        nx->ctrl = (1 << 18) | (2 << 19) | (7u << 21) | (0xfu << 28);
++        nx->cbp = h->bufPhys; nx->be = h->bufPhys + want - 1; nx->next = tdP;
 +        __asm__ volatile("" ::: "memory");
-+        ed->head = h->tdPhys | (ed->head & 2);				/* re-arm, keep the toggle */
++        if (head & 1) { ed->tail = tdP; __asm__ volatile("" ::: "memory"); ed->head = nxP | (head & 2); }	/* halted by an error: go on, keep the toggle */
++        else ed->tail = tdP;
++        h->ntd = cur ^ 1;
 +    }
 +}
 +
