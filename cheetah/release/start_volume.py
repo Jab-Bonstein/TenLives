@@ -95,4 +95,4 @@ def used(path):
 
 if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))); B = "build/cheetah"; o = B + "/system/start.fat"
-    print(make(o, B + "/efi/BOOTX64.EFI", B + "/mach_kernel.power104", "build/wifi/firmware"), "files on the start volume,", used(o), "bytes used")
+    print(make(o, B + "/efi/BOOTX64.EFI", B + "/mach_kernel.power105", "build/wifi/firmware"), "files on the start volume,", used(o), "bytes used")
