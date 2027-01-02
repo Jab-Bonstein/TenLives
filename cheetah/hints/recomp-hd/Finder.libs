@@ -5,3 +5,6 @@
 /System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/CoreGraphics.framework/Versions/A/Resources/libRIP.A.dylib
 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore
 /System/Library/QuickTime/QuickTimeComponents.component/Contents/MacOS/QuickTimeComponents
+/System/Library/Components/SoundManagerComponents.component/Contents/MacOS/SoundManagerComponents
+/System/Library/Components/CoreAudio.component/Contents/MacOS/CoreAudio
+/System/Library/QuickTime/QuickTimePowerPlug.component/Contents/MacOS/QuickTimePowerPlug
