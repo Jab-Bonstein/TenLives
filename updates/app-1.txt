@@ -1,5 +1,5 @@
 tenlives-app 1
-version 1.1.6
+version 1.1.7
 macos 11.0
-zip 23499376 970b092623da55c4f1c79efcf1fc313a0227ddafcfe9dc349cf7afd47bdbdeaf https://github.com/Jab-Bonstein/TenLives/releases/download/v1.1.6/TenLives-1.1.6.zip
-signature MEYCIQCAN4hPi8Hd2txEXrHcaBREBaJbKsdtXiNSRGHAFeTssgIhAM+l1DRhtGzqNkQo4KRKqtRD/4TIlvfC6tCjyauk3BBD
+zip 23500237 9fa3528dd08396ae068b31b9949104fb411af6ec07116d454577dc925c5f00db https://github.com/Jab-Bonstein/TenLives/releases/download/v1.1.7/TenLives-1.1.7.zip
+signature MEUCIQC+09apLXStoFeYEgwj/8emdBSqda+2XfkRjl1j9bLacQIgQImq6mELPbarlIOfYA1HDOh67jCvWC/0SoUIdeRSZb8=
