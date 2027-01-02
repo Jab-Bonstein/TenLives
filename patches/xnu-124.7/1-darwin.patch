@@ -5341,10 +5341,10 @@ index fab734b..fe0fd1e 100644
      if (interruptEventSource == 0) {
 diff --git a/iokit/Drivers/audio/AppleCheetahHDA.cpp b/iokit/Drivers/audio/AppleCheetahHDA.cpp
 new file mode 100644
-index 0000000..5029138
+index 0000000..679615c
 --- /dev/null
 +++ b/iokit/Drivers/audio/AppleCheetahHDA.cpp
-@@ -0,0 +1,818 @@
+@@ -0,0 +1,1005 @@
 +/*
 + * AppleCheetahHDA -- Intel High Definition Audio for Mac OS X 10.0 (Cheetah x86 / Cheetah).
 + *
@@ -5362,6 +5362,9 @@ index 0000000..5029138
 + *                - NVIDIA controllers: enable snooping (coherent DMA) in PCI config 0x4c/0x4d/0x4e.
 + *   headphone jack: polled presence detect; with headphones in, speaker pins are switched off.
 + *   CS8409 (2016-17 MacBook Pro, bridge to I2C amps) and T2 audio are NOT handled here.
++ *   12-inch MacBook of 2015 (MacBook8,1, CS4208 with Apple's 106b:6400): the chip claims four analog speakers that are not
++ *                connected; the real ones hang on four digital amplifiers behind pin 0x1d. They get a stream of their own, see
++ *                "the speakers of the 12-inch MacBook" below. Everything for them is behind `tdm`, which no other Mac sets.
 + *
 + * Built for the IOAudioFamily 1.0 port in this kernel: integer mixing (mix samples are SInt32, 1.0 == 1<<23),
 + * no FPU, no interrupts (an IOTimerEventSource polls the DMA position, like AppleCheetahUSB polls EHCI).
@@ -5382,6 +5385,7 @@ index 0000000..5029138
 +#include <kern/clock.h>
 +
 +extern "C" boolean_t PE_parse_boot_arg(char *, void *);
++extern "C" int cheetah_mac_identity(char *out, int all);
 +#define HDALOG(fmt, args...)	IOLog("HDA: " fmt, ## args)
 +
 +/* ---------------------------------------------------------------- controller registers (HDA spec 1.0a, 3.3) */
@@ -5411,6 +5415,19 @@ index 0000000..5029138
 +#define NUM_BDL			4
 +#define MAX_NODES		128
 +#define MAX_OUT			8
++/* the speakers of the 12-inch MacBook */
++#define SPK_FORMAT		0x4013			/* 44.1 kHz, 16-bit, 4 channels */
++#define SPK_TAG			2
++#define SPK_FRAME		8			/* bytes: left, right, and the two tweeters */
++#define SPK_BYTES		(NUM_FRAMES * SPK_FRAME)
++#define SPK_DAC			0x0a
++#define SPK_PIN			0x1d
++#define SPK_COEF		0x24
++#define SPK_TOP			52			/* kGain step of the full volume: -12 dB */
++#define SPK_MAX			8231			/* no sample is ever larger (-12 dB of 32768) */
++#define SPK_STAGES		4
++#define SPK_K			650			/* 65536 * (1 - exp(-2 pi 70 Hz / 44100)) */
++#define SPK_WARM		1024			/* frames of history the filter runs through first */
 +
 +class AppleCheetahHDAEngine;
 +
@@ -5472,6 +5489,17 @@ index 0000000..5029138
 +    UInt32 position() { return r32(sd(SD_LPIB)); }
 +    void updateJack();
 +    static void jackFired(OSObject *owner, IOTimerEventSource *sender);
++
++    /* 12-inch MacBook only */
++    bool tdm;
++    SInt16 *spkRing; IOPhysicalAddress spkPhys;
++    int spkSeen;					/* jack polls while playing, for one line in the log */
++    UInt32 sp(UInt32 o) { return SD_BASE + (outStream + 1) * SD_SIZE + o; }
++    UInt32 spkPosition() { UInt32 p = r32(sp(SD_LPIB)); return p >= SPK_BYTES ? 0 : p / SPK_FRAME; }
++    UInt32 coef(UInt32 i) { cmd(SPK_COEF, 0x5, i); return cmd(SPK_COEF, 0xc, 0) & 0xffff; }
++    void setupSpeakers();
++    bool setupSpeakerStream();
++    void speakerPower(bool on);
 +};
 +
 +static AppleCheetahHDA *gOutput;		/* the controller with the speakers, for cheetah_hda_volume */
@@ -5504,6 +5532,11 @@ index 0000000..5029138
 +                                        const IOAudioStreamFormat *streamFormat, IOAudioStream *audioStream);
 +    static void posFired(OSObject *owner, IOTimerEventSource *sender);
 +    void wrapped(UInt32 pos);
++
++    /* 12-inch MacBook only */
++    UInt32 spkGain[2], spkShift, spkNext, spkErased, spkPeak, spkDither;
++    SInt64 spkLow[2][SPK_STAGES];
++    void speakers(const SInt32 *mix, UInt32 first, UInt32 n);
 +};
 +
 +OSDefineMetaClassAndStructors(AppleCheetahHDA, IOAudioDevice)
@@ -5688,7 +5721,12 @@ index 0000000..5029138
 +    if (cirrus && cd == 0x8409)
 +        HDALOG("CS8409 (2016-17 MacBook Pro): its speakers sit behind I2C amplifiers this driver does not drive yet\n");
 +
-+    cmd(afg, V_AFG_RESET, 0); IOSleep(10);
++    tdm = false;
++    if (vendor == 0x10134208 && subsys == 0x106b6400) {
++        char model[256];
++        tdm = cheetah_mac_identity(model, 0) && !strcmp(model, "MacBook8,1") && ((r16(GCAP) >> 12) & 0xf) >= 2;
++    }
++    if (!tdm) { cmd(afg, V_AFG_RESET, 0); IOSleep(10); }
 +    cmd(afg, V_SET_POWER, 0); IOSleep(10);				/* D0 */
 +
 +    /* Sigmatel STAC922x in 2006-08 Macs (Apple's subsystem 0x76808384): GPIO polarity 0 before the
@@ -5702,7 +5740,8 @@ index 0000000..5029138
 +     * CS4206: 1+3, CS4208: 0+1, iMac12,x: 2+3): drive every GPIO high. Enable and direction first, then
 +     * the data a millisecond later (the order the BSD drivers use; some amps miss the edge otherwise). */
 +    UInt32 gpios = param(afg, P_GPIO) & 0xff;
-+    if (gpios) {
++    if (tdm) setupSpeakers();
++    else if (gpios) {
 +        UInt32 mask = (gpios >= 8) ? 0xff : ((1u << gpios) - 1);
 +        cmd(afg, V_SET_GPIO_MASK, mask);
 +        cmd(afg, V_SET_GPIO_DIR, mask);
@@ -5726,6 +5765,7 @@ index 0000000..5029138
 +            UInt32 cfg = cmd(n, V_GET_CONFIG, 0), conn = cfg >> 30, dev = (cfg >> 20) & 0xf;
 +            if (conn == 1 && pass < 2) continue;				/* "no physical connection" */
 +            if (pass == 0 && dev > 2) continue;					/* 0 line out, 1 speaker, 2 HP */
++            if (tdm && dev != 2) continue;					/* its analog speakers aren't connected */
 +            if (pass == 2) { dev = (pcaps & (1 << 2)) ? 2 : 1; conn = (pcaps & (1 << 2)) ? 0 : 2; }
 +            UInt32 visited[MAX_NODES / 32] = {0}, dac = 0;
 +            if (!findPath(n, 0, &dac, visited)) { HDALOG("pin %u: no path to a DAC\n", (unsigned)n); continue; }
@@ -5786,6 +5826,7 @@ index 0000000..5029138
 +    hpIn = in;
 +    for (int i = 0; i < nOuts; i++)
 +        if (!outs[i].hp) cmd(outs[i].pin, V_SET_PIN_CTL, in ? 0 : outs[i].ctl);	/* speakers off while headphones are in */
++    if (tdm) speakerPower(!in && engine && engine->getState() == kAudioDMAEngineRunning);
 +    HDALOG("headphones %s\n", in ? "plugged in: speakers off" : "removed: speakers on");
 +}
 +
@@ -5794,6 +5835,11 @@ index 0000000..5029138
 +    AppleCheetahHDA *me = OSDynamicCast(AppleCheetahHDA, owner);
 +    if (!me) return;
 +    me->updateJack();
++    if (me->tdm && me->spkSeen < 3 && me->engine && me->engine->getState() == kAudioDMAEngineRunning && ++me->spkSeen == 3) {
++        UInt32 a = me->spkPosition(); IODelay(2000);
++        HDALOG("speakers playing: amplifiers %02x, clock %04x (0: good), stream %08x, position %u -> %u\n", (unsigned)me->cmd(me->afg, 0xf15, 0) & 0xff,
++               (unsigned)me->coef(31), (unsigned)me->r32(me->sp(SD_CTL)), (unsigned)a, (unsigned)me->spkPosition());
++    }
 +    sender->setTimeoutMS(500);
 +}
 +
@@ -5817,6 +5863,10 @@ index 0000000..5029138
 +        dig[side] = v == 0 ? 0 : kGain[VOL_MAX - (restDb > VOL_MAX ? VOL_MAX : restDb)];
 +    }
 +    if (engine) { engine->gainL = dig[0]; engine->gainR = dig[1]; }
++    if (engine && tdm) for (int side = 0; side < 2; side++) {	/* half a dB per step, from -12 dB down */
++        UInt32 v = volV[side] > VOL_MAX ? VOL_MAX : volV[side];
++        engine->spkGain[side] = v ? kGain[SPK_TOP - (VOL_MAX - v) / 2] : 0;
++    }
 +}
 +
 +/* ================================================================ stream */
@@ -5845,6 +5895,73 @@ index 0000000..5029138
 +
 +void AppleCheetahHDA::startStream() { w8(sd(SD_STS), 0x1c); w32(sd(SD_CTL), r32(sd(SD_CTL)) | 2u); }
 +void AppleCheetahHDA::stopStream()  { w32(sd(SD_CTL), r32(sd(SD_CTL)) & ~2u); }
++
++/* ================================================================ the speakers of the 12-inch MacBook
++ * Each side has a woofer and a tweeter with a MAX98357 amplifier each. The CS4208 only passes samples on to them: converter 0x0a -> pin 0x1d,
++ * four 16-bit slots in each 44.1 kHz frame. Codec GPIO 0 at 1 switches the amplifiers on. The numbers are what Apple's firmware leaves in the
++ * chip after the start-up chime, read out by Linux users (kernel bug 110561, comment 112); no code was taken from there.
++ *
++ * NOTHING HERE MEASURES THE SPEAKERS, as Apple's own driver does to keep from harming them. So the sound is made harmless before it leaves:
++ * speakers() is the only thing that writes their ring, and it takes the deep bass out (four first-order filters at 70 Hz: -3 dB at 160 Hz,
++ * -24 dB at 40 Hz, no constant level at all), never writes a sample above SPK_MAX (-12 dB, 1/16 of the power), and always gives the tweeters
++ * silence. The amplifiers are on only while the stream runs. Headphones have their own converter and stream; the speakers are off then. */
++void AppleCheetahHDA::setupSpeakers()
++{
++    static const UInt16 table[8][2] = { {0, 0x00c4}, {3, 0x0baa}, {4, 0x0c04}, {5, 0x1000}, {31, 0x0000}, {51, 0x0821}, {52, 0x3b21}, {54, 0x0034} };
++    cmd(afg, V_SET_GPIO_MASK, 0x09);
++    cmd(afg, V_SET_GPIO_DIR, 0x01);
++    cmd(afg, V_SET_GPIO_DATA, 0);					/* amplifiers off until there is a clean stream */
++    UInt32 clock = 0;
++    for (int round = 0; round < 2; round++) {
++        if (round) { cmd(afg, V_SET_POWER, 3); IOSleep(100); cmd(afg, V_SET_POWER, 0); IOSleep(20); }
++        cmd(SPK_COEF, 0x703, 1);					/* the chip's signal processing on */
++        for (int i = 0; i < 8; i++) { cmd(SPK_COEF, 0x5, table[i][0]); cmd(SPK_COEF, 0x4, table[i][1]); }
++        clock = coef(31);
++        if (!clock) break;
++    }
++    cmd(SPK_DAC, V_SET_POWER, 0);
++    cmd(SPK_DAC, V_SET_STREAM, SPK_TAG << 4);
++    cmd(SPK_DAC, V4_SET_FORMAT, SPK_FORMAT);
++    cmd(SPK_DAC, 0x70d, 0x11);						/* digital converter bits, as the firmware has them */
++    cmd(SPK_DAC, 0x70e, 0x01);
++    cmd(SPK_DAC, 0x72d, 3);						/* takes 4 channels from the stream */
++    cmd(SPK_PIN, V_SET_PIN_CTL, 0);
++    UInt32 bad = 0;
++    for (int i = 0; i < 8; i++) if (coef(table[i][0]) != table[i][1]) bad |= 1u << i;
++    HDALOG("12-inch MacBook: speakers on converter 0a, format %04x, settings %s (%02x), clock %04x (0: good)\n",
++           (unsigned)cmd(SPK_DAC, 0xa, 0) & 0xffff, bad ? "NOT kept" : "kept", (unsigned)bad, (unsigned)clock);
++}
++
++bool AppleCheetahHDA::setupSpeakerStream()
++{
++    spkRing = (SInt16 *)IOMallocContiguous(SPK_BYTES, 4096, &spkPhys);
++    if (!spkRing) return false;
++    bzero(spkRing, SPK_BYTES);
++    volatile UInt32 *bdl = (volatile UInt32 *)(ring + 3072 + 128);
++    for (int i = 0; i < NUM_BDL; i++) {
++        bdl[i * 4 + 0] = spkPhys + i * (SPK_BYTES / NUM_BDL); bdl[i * 4 + 1] = 0;
++        bdl[i * 4 + 2] = SPK_BYTES / NUM_BDL; bdl[i * 4 + 3] = 0;
++    }
++    w32(sp(SD_CTL), r32(sp(SD_CTL)) & ~2u);
++    w8(sp(SD_CTL), r8(sp(SD_CTL)) | 1);
++    for (int t = 0; t < 1000 && !(r8(sp(SD_CTL)) & 1); t++) spin_us(10);
++    w8(sp(SD_CTL), r8(sp(SD_CTL)) & ~1);
++    for (int t = 0; t < 1000 && (r8(sp(SD_CTL)) & 1); t++) spin_us(10);
++    w32(sp(SD_BDPL), ringPhys + 3072 + 128); w32(sp(SD_BDPU), 0);
++    w32(sp(SD_CBL), SPK_BYTES);
++    w16(sp(SD_LVI), NUM_BDL - 1);
++    w16(sp(SD_FMT), SPK_FORMAT);
++    w32(sp(SD_CTL), (r32(sp(SD_CTL)) & ~0xf00000u) | (SPK_TAG << 20));
++    w8(sp(SD_STS), 0x1c);
++    return true;
++}
++
++/* on: the pin first, then the amplifiers; off the other way round. Only from the driver's work loop, like every command to the chip */
++void AppleCheetahHDA::speakerPower(bool on)
++{
++    if (on) { cmd(SPK_PIN, V_SET_PIN_CTL, 0x40); IODelay(1000); cmd(afg, V_SET_GPIO_DATA, 1); }
++    else { cmd(afg, V_SET_GPIO_DATA, 0); IODelay(1000); cmd(SPK_PIN, V_SET_PIN_CTL, 0); }
++}
 +
 +/* ================================================================ IOAudioDevice */
 +bool AppleCheetahHDA::initHardware(IOService *provider)
@@ -5964,6 +6081,7 @@ index 0000000..5029138
 +{
 +    if (gOutput == this) gOutput = 0;
 +    if (jackTimer) { jackTimer->cancelTimeout(); if (getWorkLoop()) getWorkLoop()->removeEventSource(jackTimer); }
++    if (regs && tdm) { speakerPower(false); w32(sp(SD_CTL), r32(sp(SD_CTL)) & ~2u); }
 +    if (regs) { stopStream(); w8(CORBCTL, 0); w8(RIRBCTL, 0); }
 +    super::stop(provider);
 +}
@@ -5976,6 +6094,7 @@ index 0000000..5029138
 +    if (volR) { volR->release(); volR = 0; }
 +    if (mute) { mute->release(); mute = 0; }
 +    if (ring) { IOFreeContiguous(ring, 4096); ring = 0; }
++    if (spkRing) { IOFreeContiguous(spkRing, SPK_BYTES); spkRing = 0; }
 +    if (map) { map->release(); map = 0; }
 +    super::free();
 +}
@@ -5997,6 +6116,7 @@ index 0000000..5029138
 +    if (!buffer) return false;
 +    bzero(buffer, bytes);
 +    hda->setupStream(bufferPhys);
++    if (hda->tdm && !hda->setupSpeakerStream()) { HDALOG("no memory for the speakers' ring\n"); hda->tdm = false; }
 +
 +    IOAudioSampleRate rate; rate.whole = 44100; rate.fraction = 0;
 +    _setSampleRate(&rate);
@@ -6079,6 +6199,14 @@ index 0000000..5029138
 +                   (unsigned)me->hda->r32(GCTL));
 +    } else me->stuckPolls = 0;
 +    me->lastPos = pos;
++    if (me->hda->tdm) {						/* what was played is wiped, or it would come round again */
++        UInt32 now = me->hda->spkPosition();
++        while (me->spkErased != now) {
++            UInt32 end = now > me->spkErased ? now : NUM_FRAMES;
++            bzero(me->hda->spkRing + me->spkErased * 4, (end - me->spkErased) * SPK_FRAME);
++            me->spkErased = end == NUM_FRAMES ? 0 : end;
++        }
++    }
 +    sender->setTimeoutMS(10);
 +}
 +
@@ -6097,7 +6225,15 @@ index 0000000..5029138
 +        status->fLastLoopTime.lo = now.lo;
 +        syncSharedStatus();
 +        runCalls = runLate = runPeak = 0; runBehind = runWorst = runTight = 0;
++        if (hda->tdm) { bzero(hda->spkRing, SPK_BYTES); hda->w8(hda->sp(SD_STS), 0x1c); spkNext = ~0u; spkPeak = 0; }
 +        hda->startStream();
++        if (hda->tdm) {						/* both run off the same clock: how far apart they are stays the same until the next stop */
++            hda->w32(hda->sp(SD_CTL), hda->r32(hda->sp(SD_CTL)) | 2u);
++            IODelay(200);
++            UInt32 a = getCurrentSampleFrame(); spkErased = hda->spkPosition();
++            spkShift = (spkErased + NUM_FRAMES - a) % NUM_FRAMES;
++            if (!hda->hpIn) hda->speakerPower(true);		/* the stream runs and is silent: amplifiers on */
++        }
 +        _setState(kAudioDMAEngineRunning);
 +        posTimer->setTimeoutMS(10);
 +        starts++;
@@ -6113,12 +6249,62 @@ index 0000000..5029138
 +{
 +    if (getState() == kAudioDMAEngineRunning) {
 +        posTimer->cancelTimeout();
++        if (hda->tdm) { hda->speakerPower(false); IODelay(1000); }	/* amplifiers off before the samples stop: no last sample may stay on the speakers */
 +        hda->stopStream();
++        if (hda->tdm) {
++            hda->w32(hda->sp(SD_CTL), hda->r32(hda->sp(SD_CTL)) & ~2u);
++            bzero(hda->spkRing, SPK_BYTES);
++            HDALOG("speakers: loudest sample %u (never more than %u)\n", (unsigned)spkPeak, SPK_MAX);
++        }
 +        _setState(kAudioDMAEngineStopped);
 +        HDALOG("engine: stop after %u wraps; this run: %u writes, %u late (%u of them behind, by %u frames at most; %u under 64 ahead), loudest sample %u of 32767%s\n", (unsigned)wraps,
 +               (unsigned)runCalls, (unsigned)runLate, (unsigned)runBehind, (unsigned)runWorst, (unsigned)runTight, (unsigned)runPeak, muted ? ", MUTED" : "");
 +    }
 +    return kIOReturnSuccess;
++}
++
++/* frames first .. first + n - 1 of the mix, for the 12-inch MacBook's speakers. The same frames can come again (a second program adds its sound to
++ * them): then the filter starts over, a little earlier in the mix, so that it is where it would have been. */
++static inline SInt64 spkFilter(SInt64 *low, SInt32 x)
++{
++    SInt64 y = x > (1 << 23) ? (1 << 23) : x < -(1 << 23) ? -(1 << 23) : x;
++    for (int s = 0; s < SPK_STAGES; s++) { low[s] += ((y * 65536 - low[s]) * SPK_K) >> 16; y -= low[s] >> 16; }
++    return y;
++}
++
++void AppleCheetahHDAEngine::speakers(const SInt32 *mix, UInt32 first, UInt32 n)
++{
++    SInt64 low[2][SPK_STAGES];
++    if (first == spkNext) bcopy(spkLow, low, sizeof low);
++    else {
++        bzero(low, sizeof low);
++        for (UInt32 i = 0; i < SPK_WARM; i++) {
++            UInt32 f = (first + NUM_FRAMES - SPK_WARM + i) % NUM_FRAMES;
++            spkFilter(low[0], mix[2 * f]); spkFilter(low[1], mix[2 * f + 1]);
++        }
++    }
++    SInt16 *ring = hda->spkRing;
++    for (UInt32 i = 0; i < n; i++) {
++        SInt16 *o = ring + 4 * ((first + i + spkShift) % NUM_FRAMES);
++        for (int c = 0; c < 2; c++) {
++            SInt64 x = spkFilter(low[c], mix[2 * (first + i) + c]);
++            UInt32 g = muted ? 0 : spkGain[c];
++            x *= g;
++            if (g) {
++                spkDither = spkDither * 1664525u + 1013904223u; SInt64 d1 = (SInt64)(spkDither >> 8);
++                spkDither = spkDither * 1664525u + 1013904223u; SInt64 d2 = (SInt64)(spkDither >> 8);
++                x += d1 + d2 - (1LL << 24);
++            }
++            x = (x + (1LL << 23)) >> 24;
++            if (x > SPK_MAX) x = SPK_MAX;
++            if (x < -SPK_MAX) x = -SPK_MAX;
++            o[c] = (SInt16)x;
++            { UInt32 m = (UInt32)(x < 0 ? -x : x); if (m > spkPeak) spkPeak = m; }
++        }
++        o[2] = o[3] = 0;						/* the tweeters */
++    }
++    bcopy(low, spkLow, sizeof low);
++    spkNext = (first + n) % NUM_FRAMES;
 +}
 +
 +IOReturn AppleCheetahHDAEngine::clipToOutputStream(const void *mixBuf, void *sampleBuf, UInt32 firstSampleFrame,
@@ -6156,6 +6342,7 @@ index 0000000..5029138
 +        out[2 * i] = (SInt16)o[0];
 +        out[2 * i + 1] = (SInt16)o[1];
 +    }
++    if (hda->tdm) speakers((const SInt32 *)mixBuf, firstSampleFrame, numSampleFrames);
 +    if (++ioCalls % 64 == 0 && ioCalls <= 64 * 40) {
 +        HDALOG("engine: %u writes, %u late (< 256 frames ahead or behind), closest %u frames ahead, %u clipped samples\n",
 +               (unsigned)ioCalls, (unsigned)ioLate, (unsigned)ioMinAhead, (unsigned)ioClipped);
