@@ -79,6 +79,7 @@ void libs_index(void);
 Prog *prog_new(const char *sysroot, const char *name);
 u32 prog_load(Prog *P, const char *name, int exe);		/* index into im, ~0u: missing */
 void prog_add(Prog *P, Img *m);
+int pef_add(Prog *P, const char *name, u32 *base);		/* a container of a Mach-O program; base: where the next one goes */
 void prog_bind(Prog *P, const u32 *missing, u32 nmissing, int first);	/* memory, imports, stubs; first: only of image 0 */
 void prog_own(Prog *P, int all);				/* which images are translated here: those that are not shared (all: image 0 only, for a library) */
 void prog_discover(Prog *P);

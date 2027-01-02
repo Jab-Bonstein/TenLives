@@ -128,6 +128,16 @@ static void folder(const char *sysroot, const char *name) {
 void pef_collect(const char *sysroot, const char *list) {	/* list: lines "file PATH" or "folder PATH" */
     FILE *f = fopen(list, "r"); if (!f) die("cannot read %s", list); char l[2048]; next_base = 0x58000000; while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; if (!strncmp(l, "file ", 5)) one(sysroot, l + 5); else if (!strncmp(l, "folder ", 7)) folder(sysroot, l + 7); } fclose(f);
 }
+/* a container that a program which is not LaunchCFMApp loads (QuickTime Player: QuickTimePowerPlug, which decodes and mixes its sound). Named in the program's .libs;
+ * without it the runtime interprets every calculation with fractions in there, and the sound stutters on slower Macs (Jan 2, 2027). */
+int pef_add(Prog *P, const char *name, u32 *base) {
+    char p[2048], nm[2100]; lib_path(P->sysroot, name, p, sizeof p); const u8 *d; size_t n; int got = 0; if (!slurp(p, &d, &n)) return 0; if (n < 12 || memcmp(d, "Joy!peffpwpc", 12)) { munmap((void *)d, n); return 0; }
+    for (const u8 *q = d; (q = find(q, n - (size_t)(q - d))); q += 4) {
+        size_t off = (size_t)(q - d); if (off) snprintf(nm, sizeof nm, "pef:%s#%zx", name, off); else snprintf(nm, sizeof nm, "pef:%s", name); u32 top;
+        Img *m = img_pef(p, nm, q, n - off, *base, &top); if (!m) continue; if (top > 0x60000000) die("%s: containers do not fit below 0x60000000 (%s)", P->name, name); *base = (top + 0xFFFF) & ~0xFFFFu; prog_add(P, m); got++;
+    }
+    return got;
+}
 /* the frameworks CFM programs reach through CFMSupport/BridgeLibraries */
 u32 pef_bridges(const char *sysroot, char ***out) {
     char p[2048]; lib_path(sysroot, "/System/Library/CFMSupport/BridgeLibraries", p, sizeof p); DIR *dd = opendir(p); char **f = NULL; u32 nf = 0, cf = 0, n = 0, cap = 0; *out = NULL; if (!dd) return 0; struct dirent *e; while ((e = readdir(dd))) if (e->d_name[0] != '.') PUSH(f, nf, cf, xstrdup(e->d_name)); closedir(dd); if (nf) qsort(f, nf, sizeof *f, by_nm);
