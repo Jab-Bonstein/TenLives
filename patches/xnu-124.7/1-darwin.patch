@@ -11133,10 +11133,10 @@ index 0000000..a015a70
 +}
 diff --git a/iokit/Drivers/usb/CheetahSPI.inc b/iokit/Drivers/usb/CheetahSPI.inc
 new file mode 100644
-index 0000000..fe64705
+index 0000000..adbf7bc
 --- /dev/null
 +++ b/iokit/Drivers/usb/CheetahSPI.inc
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,372 @@
 +/* CheetahSPI.inc -- included at the end of AppleCheetahUSB.cpp (Dec 19).
 + *
 + * The internal keyboard and trackpad of the 2016-2017 MacBook (9,1 10,1) and MacBook Pro (13,x 14,x) are not USB:
@@ -11146,7 +11146,8 @@ index 0000000..fe64705
 + *   every exchange is a 256-byte packet {flags, device, offset, remaining, length, data[246], crc16};
 + *   flags 0x20 = data from the device (device 1 keyboard, 2 trackpad), 0x40 = command / command response;
 + *   a message inside is {type, zero, counter, rsp_buf_len, length, payload, crc16} and may span two packets;
-+ *   a write is answered by 4 status bytes ac 27 68 d5 read in a second chip-select cycle.
++ *   a write is answered by 4 status bytes ac 27 68 d5, read while the device is STILL SELECTED; then comes a response packet, which has to be
++ *   read before the next write.
 + *
 + * The firmware leaves the SPI interface switched on (its boot picker uses the keyboard), so no ACPI method is needed.
 + * Controller, chip-select timing and mode are the ones EFI left; the right controller is the one that answers the
@@ -11162,6 +11163,10 @@ index 0000000..fe64705
 + * Jan 1 (GitHub issue 23, a real MacBook8,1): that firmware does cut the keyboard off before a system starts. The controller works, but only zeros
 + * come back, until GPIO 13 of the chipset is an output at 1: that is what the Mac's ACPI method SIEN(1) does, see connect(). Its clock divider
 + * (2/25 of 100 MHz) is already the 8 MHz its tables ask for.
++ *
++ * Jan 1, later (the same Mac with GPIO 13 joined): the keyboard answered, but with 80 11 00 01. This driver had taken the chip select away between a
++ * command and its status bytes, so the command was never finished. Linux's driver had the same mistake until April 2017 (cb22/macbook12-spi-driver,
++ * c90e4b4e), and the same missing 100 us after each exchange. It concerns every Mac with this keyboard.
 + *
 + * Keys go through the same AppleCheetahUSBKeyboard as USB keyboards (Fn + top row, hot keys), fingers through
 + * AppleCheetahUSBMouse::track (pointer, two-finger scroll, two-finger click); the keyboard light is the SPI
@@ -11184,6 +11189,7 @@ index 0000000..fe64705
 +    IOPCIDevice *pci; IOMemoryMap *map; volatile UInt8 *regs;
 +    AppleCheetahUSBKeyboard *kb; AppleCheetahUSBMouse *ms;
 +    UInt8 tx[256], rx[256], st[4], msg[512]; UInt32 msgLen;
++    UInt32 tried[7], seen[6];				/* what came back while looking for the keyboard, for the log */
 +    UInt8 counter; bool running, moved;			/* moved: the controller sent and received the whole last command */
 +    UInt32 prv, csReg; bool either;			/* private registers; either: the keyboard may be on USB instead */
 +    unsigned int gpeBlk, gpeHalf; int gpeBit;		/* the device's GPE status bit, -1 unknown */
@@ -11195,6 +11201,7 @@ index 0000000..fe64705
 +    bool xfer(const UInt8 *out, UInt8 *in, UInt32 n);
 +    bool writeCmd(UInt8 device, UInt16 type, const UInt8 *payload, UInt32 plen, UInt16 rspLen, UInt8 zero);
 +    bool readPacket();
++    void response();
 +    bool packet();
 +    void speed(UInt32 scr, UInt32 mode);
 +    void connect();
@@ -11222,7 +11229,7 @@ index 0000000..fe64705
 +    return true;
 +}
 +
-+/* a command: packet out, then the 4 status bytes in a second chip-select cycle */
++/* a command: packet out, 100 us, then the 4 status bytes in the same chip-select cycle */
 +bool AppleCheetahSPI::writeCmd(UInt8 device, UInt16 type, const UInt8 *payload, UInt32 plen, UInt16 rspLen, UInt8 zero)
 +{
 +    bzero(tx, sizeof tx);
@@ -11238,10 +11245,9 @@ index 0000000..fe64705
 +    c = spiCrc16(tx, 254); tx[254] = (UInt8)c; tx[255] = (UInt8)(c >> 8);
 +    cs(true); IODelay(100);
 +    bool ok = xfer(tx, 0, 256);
-+    IODelay(100); cs(false); IODelay(100);
-+    cs(true); IODelay(100);
++    IODelay(100);
 +    ok = ok && xfer(0, st, 4);
-+    cs(false);
++    cs(false); IODelay(100);
 +    moved = ok;
 +    return ok && st[0] == 0xac && st[1] == 0x27 && st[2] == 0x68 && st[3] == 0xd5;
 +}
@@ -11250,7 +11256,7 @@ index 0000000..fe64705
 +{
 +    cs(true); IODelay(100);
 +    bool ok = xfer(0, rx, 256);
-+    cs(false);
++    cs(false); IODelay(100);					/* selected again too soon, it starts with rubbish */
 +    return ok;
 +}
 +
@@ -11311,6 +11317,21 @@ index 0000000..fe64705
 +    }
 +    static int said;
 +    if (said++ < 12) USBLOG("SPI: message flags %02x device %02x type %04x, %u bytes\n", flags, device, m[0] | m[1] << 8, (unsigned)plen);
++}
++
++/* after a command: reads until its response is in, for at most 40 ms */
++void AppleCheetahSPI::response()
++{
++    for (int i = 0; i < 20; i++) {
++        IOSleep(2);
++        if (gpeBit >= 0 ? !gpeSet() : i % 5 != 4) continue;
++        gpeClear(); readPacket();
++        if (packet() && rx[0] == 0x40) return;
++    }
++    if (gpeBit >= 0 && !gpeSet()) {				/* it came without the interrupt: the bit is another device's */
++        readPacket();
++        if (packet() && !gpeSet()) { USBLOG("SPI: GPE %d isn't the keyboard's, polling\n", gpeBit); gpeBit = -1; }
++    }
 +}
 +
 +bool AppleCheetahSPI::start(IOService *provider)
@@ -11403,14 +11424,18 @@ index 0000000..fe64705
 +    }
 +    /* trackpad info request: a device that answers with the status bytes is Apple's keyboard */
 +    bool found = writeCmd(0xd0, 0x1020, 0, 0, 0x0200, 0x02);
++#define BYTES(b) ((UInt32)(b)[0] << 24 | (UInt32)(b)[1] << 16 | (UInt32)(b)[2] << 8 | (b)[3])
++    bzero(tried, sizeof tried); bzero(seen, sizeof seen); tried[0] = BYTES(st);
 +    for (int i = 0; either && !found && i < 6; i++) {		/* a packet from the boot picker may be waiting; the last three tries are slow ones */
 +        if (i == 3) speed(scr = slow, mode);
-+        readPacket(); IOSleep(50);
-+        found = writeCmd(0xd0, 0x1020, 0, 0, 0x0200, 0x02);
++        readPacket(); seen[i] = BYTES(rx); IOSleep(50);
++        found = writeCmd(0xd0, 0x1020, 0, 0, 0x0200, 0x02); tried[i + 1] = BYTES(st);
 +    }
 +    if (!found) {
 +        USBLOG("SPI %04x: no Apple keyboard here (status %02x %02x %02x %02x, %s, divider %u, state %08x)\n", (unsigned)(id >> 16), st[0], st[1], st[2], st[3],
 +               moved ? "bytes moved" : "controller stuck", (unsigned)scr, (unsigned)rd(0x08));
++        if (either) USBLOG("SPI: answers %08x %08x %08x %08x %08x, packets %08x %08x %08x %08x\n", (unsigned)tried[0], (unsigned)tried[1], (unsigned)tried[2], (unsigned)tried[3],
++                           (unsigned)tried[4], (unsigned)seen[0], (unsigned)seen[1], (unsigned)seen[2], (unsigned)seen[3]);
 +        wr(0x00, 0);
 +        return false;
 +    }
@@ -11422,12 +11447,15 @@ index 0000000..fe64705
 +            for (int b = 0; b < 8; b++) if (on & (1 << b)) { cand = (int)(i * 8 + b); n++; }
 +        }
 +        if (n == 1) gpeBit = cand;
++        char model[256];
++        if (gpeHalf > 3 && cheetah_mac_identity(model, 0) && !strcmp(model, "MacBook8,1")) gpeBit = 0x1c;	/* its ACPI tables say so; thread() checks it */
 +    }
 +    USBLOG("SPI %04x: Apple keyboard and trackpad, %s, divider %u\n", (unsigned)(id >> 16), gpeBit >= 0 ? "interrupt as GPE" : "polled every 10 ms", (unsigned)scr);
 +    if (gpeBit >= 0) USBLOG("SPI: GPE %d (block %x)\n", gpeBit, gpeBlk);
-+    gpeClear(); readPacket(); packet();				/* the info reply */
++    response();						/* the trackpad's info */
 +    UInt8 mt[2] = { 0x02, 0x01 };				/* multitouch mode (cmd 0x0102) */
 +    if (!writeCmd(0x02, 0x0252, mt, 2, 0, 0)) USBLOG("SPI: multitouch mode command not acknowledged\n");
++    else response();
 +
 +    static bool realMouseTrue = true;
 +    kb = new AppleCheetahUSBKeyboard;
@@ -11469,11 +11497,13 @@ index 0000000..fe64705
 +            gSpiKbdLevel = -1;
 +            UInt8 bl[6] = { 0xb0, 0x01, (UInt8)lvl, 0, (UInt8)(lvl ? 0xf4 : 0x01), (UInt8)(lvl ? 0x01 : 0x00) };
 +            if (!me->writeCmd(0x01, 0xb051, bl, 6, 0, 0)) USBLOG("SPI: keyboard light command not acknowledged\n");
++            else me->response();
 +        }
 +        if (me->kb && me->kb->ledPending) {			/* Caps Lock light: 1, then 2 (on) / 0 (off) */
 +            me->kb->ledPending = false;
 +            UInt8 cl[2] = { 0x01, (UInt8)(me->kb->ledOn ? 2 : 0) };
 +            if (!me->writeCmd(0x01, 0x0151, cl, 2, 0, 0)) USBLOG("SPI: Caps Lock light command not acknowledged\n");
++            else me->response();
 +        }
 +        if (me->kb) me->kb->tick();				/* top-row auto-repeat */
 +        IOSleep(any ? 2 : (me->gpeBit >= 0 ? 4 : 10));
