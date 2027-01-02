@@ -236,7 +236,7 @@ Compiling it was not enough. Some of what we found in the Intel half:
 |---|---|
 | USB | EHCI, UHCI, OHCI and xHCI controllers, hubs, disks, keyboards, mice, Apple's multi-touch trackpads |
 | Disks | AHCI (SATA), NVMe, IDE, GPT partitions, disk images, FireWire disks |
-| Sound | Intel HDA, below Apple's own IOAudioFamily |
+| Sound | Intel HDA, below Apple's own IOAudioFamily. The 12-inch MacBook from 2015 needs extra work: its chip lists four analog speakers that aren't connected, and the real ones are behind four digital amplifiers with a stream of their own. Nothing there protects the speakers from too much power, so our driver removes the deep bass, never goes above a quarter of the full level, and leaves the two small high-tone speakers off. So far that has only run against a simulated chip |
 | Wi-Fi | Atheros and some Broadcom cards with OpenBSD's drivers, other Broadcom cards with Linux's b43. The BCM4360 and BCM4352 use 2.4 and 5 GHz |
 | Ethernet | Broadcom, with OpenBSD's driver |
 | Keyboards and trackpads on SPI | On the MacBooks and MacBook Pros from 2015 to 2017 they aren't USB devices. Written after Linux's applespi. The first report from a real one, a 12-inch MacBook from 2015, showed that its firmware cuts the keyboard off before a system starts: the controller worked, but only zeros came back. One pin of the chipset joins it again, and the driver now sets it. That part has only run against a simulated keyboard so far |
