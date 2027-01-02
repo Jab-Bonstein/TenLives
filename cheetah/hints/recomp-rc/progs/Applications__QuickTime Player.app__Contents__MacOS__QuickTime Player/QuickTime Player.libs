@@ -9,3 +9,6 @@
 /System/Library/QuickTime/QuickTimeVR.component/Contents/MacOS/QuickTimeVR
 /System/Library/QuickTime/QuickTimeComponents.component/Contents/MacOS/QuickTimeComponents
 /System/Library/QuickTime/QuickTimeMPEG.component/Contents/MacOS/QuickTimeMPEG
+/System/Library/Components/SoundManagerComponents.component/Contents/MacOS/SoundManagerComponents
+/System/Library/Components/CoreAudio.component/Contents/MacOS/CoreAudio
+/System/Library/QuickTime/QuickTimePowerPlug.component/Contents/MacOS/QuickTimePowerPlug
