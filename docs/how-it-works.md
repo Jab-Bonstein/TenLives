@@ -239,7 +239,7 @@ Compiling it was not enough. Some of what we found in the Intel half:
 | Sound | Intel HDA, below Apple's own IOAudioFamily |
 | Wi-Fi | Atheros and some Broadcom cards with OpenBSD's drivers, other Broadcom cards with Linux's b43. The BCM4360 and BCM4352 use 2.4 and 5 GHz |
 | Ethernet | Broadcom, with OpenBSD's driver |
-| Keyboards and trackpads on SPI | On the MacBooks and MacBook Pros from 2015 to 2017 they aren't USB devices. Written after Linux's applespi. So far it has only run against a simulated keyboard, not on such a Mac |
+| Keyboards and trackpads on SPI | On the MacBooks and MacBook Pros from 2015 to 2017 they aren't USB devices. Written after Linux's applespi. The first report from a real one, a 12-inch MacBook from 2015, showed that its firmware cuts the keyboard off before a system starts: the controller worked, but only zeros came back. One pin of the chipset joins it again, and the driver now sets it. That part has only run against a simulated keyboard so far |
 
 Most of ours don't use interrupts. They look at the hardware at short intervals, because the kernel doesn't know how a modern Mac's interrupt lines are
 connected. A USB keyboard tells the system that it is an Apple keyboard on the ADB port. With PC key codes, keys arrived in the text field and no letters came
