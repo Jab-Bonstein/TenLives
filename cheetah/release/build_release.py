@@ -20,7 +20,7 @@ import argparse, contextlib, ctypes, errno, glob, hashlib, json, os, plistlib, r
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(ROOT); sys.path.insert(0, ROOT + "/cheetah/release")
 import evenbar
 B = "build/cheetah"; PROG = "build/release-progress.json"; LOG = B + "/build_release.log"; CD = "sysroot/cheetah-10.0.3"; FULL = CD + "-full"
-FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power105"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
+FW = "build/wifi/firmware"; DL = "build/downloads"; KERNEL = B + "/mach_kernel.power106"; EXTRAS = B + "/extras"; PTX = B + "/apps-ptx"
 CORES = int(os.environ.get("TL_JOBS") or os.cpu_count() or 4)
 if os.uname().machine == "x86_64": CORES = min(CORES, 8)		# Intel programs need more memory each: at most 8 at once keeps the build under 512 MB
 if CORES < 10: os.environ.setdefault("TX_JOBS", str(CORES))
